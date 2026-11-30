@@ -25,10 +25,12 @@ namespace Nexoterra.World
 
   // ---- Type ----
   static readonly System.Collections.Generic.Dictionary<int,GUIStyle> styles=new System.Collections.Generic.Dictionary<int,GUIStyle>();
-  public static void Write(Rect r,string text,int size,Color color,TextAnchor anchor=TextAnchor.MiddleLeft,bool bold=false)
+  public static void Write(Rect r,string text,int size,Color color,TextAnchor anchor=TextAnchor.MiddleLeft,bool bold=false)=>WriteCore(r,text,size,color,anchor,bold,false);
+  public static void WriteRich(Rect r,string text,int size,Color color,TextAnchor anchor=TextAnchor.MiddleLeft,bool bold=false)=>WriteCore(r,text,size,color,anchor,bold,true);
+  static void WriteCore(Rect r,string text,int size,Color color,TextAnchor anchor,bool bold,bool rich)
   {
-   int key=size*64+(int)anchor*2+(bold?1:0);
-   if(!styles.TryGetValue(key,out var s)){s=new GUIStyle(GUI.skin.label){fontSize=size,alignment=anchor,wordWrap=true,clipping=TextClipping.Clip,fontStyle=bold?FontStyle.Bold:FontStyle.Normal,padding=new RectOffset(0,0,0,0)};styles[key]=s;}
+   int key=size*128+(int)anchor*4+(bold?1:0)+(rich?2:0);
+   if(!styles.TryGetValue(key,out var s)){s=new GUIStyle(GUI.skin.label){fontSize=size,alignment=anchor,wordWrap=true,clipping=TextClipping.Clip,fontStyle=bold?FontStyle.Bold:FontStyle.Normal,padding=new RectOffset(0,0,0,0),richText=rich};styles[key]=s;}
    s.normal.textColor=color;GUI.Label(r,text,s);
   }
   public static void Title(Rect r,string title,string subtitle=null)
@@ -66,45 +68,72 @@ namespace Nexoterra.World
   }
 
   // ---- Focus navigation ----
-  static int hoverId;static bool navActive,keyboardMode;static int navCount,lastCount,focus=-1,activate=-1,navFrame=-1;static Vector2 lastMouse;
+  static int hoverId;static bool navActive,keyboardMode;static int navCount,lastCount,focus=-1,activate=-1,navFrame=-1,sliderEditing=-1;static Vector2 lastMouse;static float navRepeatAt,sliderDelta;static Vector2Int navRepeatDirection;static readonly System.Collections.Generic.List<Rect> navRects=new System.Collections.Generic.List<Rect>(),lastNavRects=new System.Collections.Generic.List<Rect>();static readonly System.Collections.Generic.List<bool> navEnabled=new System.Collections.Generic.List<bool>(),lastNavEnabled=new System.Collections.Generic.List<bool>(),navDefault=new System.Collections.Generic.List<bool>(),lastNavDefault=new System.Collections.Generic.List<bool>();
   public static bool BackPressed {get;private set;}
   public static void BeginNav()
   {
-   navActive=true;navCount=0;var e=Event.current;
+   navActive=true;navCount=0;navRects.Clear();navEnabled.Clear();navDefault.Clear();var e=Event.current;
    if(e.type==EventType.Layout&&navFrame!=Time.frameCount)
    {
     navFrame=Time.frameCount;BackPressed=false;
     var pad=NexoInput.Pad;
-    if(pad!=null)
+    if(NexoHud.GamepadKeyboardActive)navRepeatDirection=Vector2Int.zero;
+    else if(pad!=null&&NexoInput.UsingGamepad)
     {
-     if(pad.dpad.down.wasPressedThisFrame||pad.leftStick.down.wasPressedThisFrame||pad.dpad.right.wasPressedThisFrame)Move(1);
-     if(pad.dpad.up.wasPressedThisFrame||pad.leftStick.up.wasPressedThisFrame||pad.dpad.left.wasPressedThisFrame)Move(-1);
-     if(pad.buttonSouth.wasPressedThisFrame&&focus>=0)activate=focus;
-     if(pad.buttonEast.wasPressedThisFrame)BackPressed=true;
+      if(lastCount>0&&focus<0){focus=FirstEnabled(1);keyboardMode=true;}
+     var step=ReadNavStep(pad);
+     if(step!=Vector2Int.zero)
+     {
+      keyboardMode=true;
+      if(sliderEditing>=0)sliderDelta+=(step.x!=0?step.x:-step.y)*.025f;
+       else MoveDirectional(step);
+     }
+     if(pad.buttonSouth.wasPressedThisFrame&&focus>=0){activate=focus;keyboardMode=true;}
+     if(pad.buttonEast.wasPressedThisFrame){keyboardMode=true;if(sliderEditing>=0)sliderEditing=-1;else BackPressed=true;}
     }
    }
-   if(e.type==EventType.KeyDown)
+   if(e.type==EventType.KeyDown&&!NexoHud.GamepadKeyboardActive)
    {
     switch(e.keyCode)
     {
-     case KeyCode.DownArrow:case KeyCode.RightArrow:Move(1);e.Use();break;
-     case KeyCode.UpArrow:case KeyCode.LeftArrow:Move(-1);e.Use();break;
+     case KeyCode.DownArrow:if(sliderEditing>=0){sliderDelta-=.025f;e.Use();}else{Move(1);e.Use();}break;
+     case KeyCode.RightArrow:if(sliderEditing>=0){sliderDelta+=.025f;e.Use();}else{Move(1);e.Use();}break;
+     case KeyCode.UpArrow:if(sliderEditing>=0){sliderDelta+=.025f;e.Use();}else{Move(-1);e.Use();}break;
+     case KeyCode.LeftArrow:if(sliderEditing>=0){sliderDelta-=.025f;e.Use();}else{Move(-1);e.Use();}break;
      case KeyCode.Tab:Move(e.shift?-1:1);e.Use();break;
      case KeyCode.Return:case KeyCode.KeypadEnter:if(focus>=0){activate=focus;e.Use();}break;
-     case KeyCode.Escape:case KeyCode.Backspace:if(GUIUtility.keyboardControl==0){BackPressed=true;}break;
+     case KeyCode.Escape:case KeyCode.Backspace:if(GUIUtility.keyboardControl==0){if(sliderEditing>=0)sliderEditing=-1;else BackPressed=true;}break;
     }
    }
    if(e.type==EventType.Repaint){if((e.mousePosition-lastMouse).sqrMagnitude>4)keyboardMode=false;lastMouse=e.mousePosition;}
   }
-  public static void EndNav(){navActive=false;lastCount=navCount;if(focus>=navCount)focus=navCount-1;}
-  public static void ResetFocus(){focus=-1;activate=-1;}
-  static void Move(int d){keyboardMode=true;if(lastCount<=0)return;focus=focus<0?(d>0?0:lastCount-1):(focus+d+lastCount)%lastCount;}
+  static Vector2Int ReadNavStep(Gamepad pad)
+  {
+   Vector2 direction=pad.dpad.ReadValue();if(direction.sqrMagnitude<.25f)direction=pad.leftStick.ReadValue();
+   if(direction.sqrMagnitude<.36f){navRepeatDirection=Vector2Int.zero;return Vector2Int.zero;}
+   Vector2Int current=Mathf.Abs(direction.x)>Mathf.Abs(direction.y)?new Vector2Int(direction.x>0?1:-1,0):new Vector2Int(0,direction.y>0?-1:1);
+   if(current!=navRepeatDirection){navRepeatDirection=current;navRepeatAt=Time.unscaledTime+.34f;return current;}
+   if(Time.unscaledTime>=navRepeatAt){navRepeatAt=Time.unscaledTime+.12f;return current;}
+   return Vector2Int.zero;
+  }
+  public static void EndNav(){navActive=false;lastCount=navCount;lastNavRects.Clear();lastNavRects.AddRange(navRects);lastNavEnabled.Clear();lastNavEnabled.AddRange(navEnabled);lastNavDefault.Clear();lastNavDefault.AddRange(navDefault);if(focus>=navCount)focus=navCount-1;if(Event.current.type==EventType.Repaint){if(NexoHud.GamepadKeyboardActive)NexoHud.DrawGamepadKeyboardOverlay();else if(NexoInput.UsingGamepad){var r=new Rect(1000,680,260,24);NexoHud.Fill(r,new Color(.01f,.04f,.05f,.88f));WriteRich(r,"<color=#56B9FF>×</color> ACEPTAR   <color=#F26FA8>○</color> VOLVER",12,Muted,TextAnchor.MiddleCenter,true);}}}
+  public static void ResetFocus(){focus=-1;activate=-1;sliderEditing=-1;sliderDelta=0;NexoHud.CloseGamepadKeyboard();}
+  static int FirstEnabled(int direction){if(lastCount<=0)return -1;for(int i=0;i<lastCount;i++){int index=direction>0?i:lastCount-1-i;if(index<lastNavEnabled.Count&&lastNavEnabled[index]&&index<lastNavDefault.Count&&lastNavDefault[index])return index;}return -1;}
+  static void Move(int d){keyboardMode=true;if(lastCount<=0)return;if(focus<0){focus=FirstEnabled(d);return;}for(int offset=1;offset<=lastCount;offset++){int candidate=(focus+d*offset%lastCount+lastCount)%lastCount;if(candidate<lastNavEnabled.Count&&lastNavEnabled[candidate]){focus=candidate;return;}}}
+  static void MoveDirectional(Vector2Int direction)
+  {
+   keyboardMode=true;if(lastCount<=0)return;if(focus<0){focus=FirstEnabled(direction.x>0||direction.y>0?1:-1);return;}
+   if(focus>=lastNavRects.Count){Move(direction.x>0||direction.y>0?1:-1);return;}
+   Vector2 axis=new Vector2(direction.x,-direction.y),from=lastNavRects[focus].center;int best=-1;float bestScore=float.PositiveInfinity;
+   for(int i=0;i<lastCount&&i<lastNavRects.Count;i++){if(i==focus||i>=lastNavEnabled.Count||!lastNavEnabled[i])continue;Vector2 delta=lastNavRects[i].center-from;float forward=Vector2.Dot(delta,axis);if(forward<=1f)continue;float side=Mathf.Abs(delta.x*axis.y-delta.y*axis.x);float score=forward+side*1.6f;if(score<bestScore){best=i;bestScore=score;}}
+   if(best>=0)focus=best;else Move(direction.x>0||direction.y>0?1:-1);
+  }
 
   // Shared click logic: returns clicked; reports hover/pressed/focused for drawing.
   static bool Interact(Rect r,out bool hover,out bool pressed,out bool focused)
   {
-   int index=navActive?navCount++:-1;
-   int id=GUIUtility.GetControlID(FocusType.Passive,r);var e=Event.current;bool enabled=GUI.enabled,clicked=false;
+   bool enabled=GUI.enabled;int index=navActive?navCount++:-1;if(index>=0){navRects.Add(r);navEnabled.Add(enabled);navDefault.Add(true);}
+   int id=GUIUtility.GetControlID(FocusType.Passive,r);var e=Event.current;bool clicked=false;
    bool touchHover=MobileTouchControls.TryGetPointer(out var touchPosition)&&r.Contains(touchPosition);
    hover=enabled&&(r.Contains(e.mousePosition)||touchHover);
    switch(e.GetTypeForControl(id))
@@ -113,6 +142,7 @@ namespace Nexoterra.World
     case EventType.MouseDrag:if(GUIUtility.hotControl==id)e.Use();break;
     case EventType.MouseUp:if(GUIUtility.hotControl==id){GUIUtility.hotControl=0;e.Use();clicked=hover;}break;
    }
+   if(e.type==EventType.MouseDown&&hover)keyboardMode=false;
    if(hover&&index>=0&&!keyboardMode)focus=index;
    pressed=GUIUtility.hotControl==id&&hover;
    focused=index>=0&&index==focus&&keyboardMode&&enabled;
@@ -121,6 +151,18 @@ namespace Nexoterra.World
    // Sounds: hover when the pointer/focus enters a control, click when it activates.
    if(e.type==EventType.Repaint){bool over=hover||focused;if(over&&hoverId!=id){hoverId=id;NexoAudio.Play("ui_hover",.22f);}else if(!over&&hoverId==id)hoverId=0;}
    if(clicked)NexoAudio.Play("ui_click",.5f);
+   return clicked;
+  }
+  public static bool FieldControl(Rect r,out bool focused)
+  {
+   if(!navActive||!NexoInput.UsingGamepad){focused=false;return false;}
+   bool clicked=Interact(r,out _,out _,out focused);if(navActive&&navCount>0)navDefault[navCount-1]=false;return clicked;
+  }
+  static bool FocusControl(Rect r,out bool focused)
+  {
+   bool enabled=GUI.enabled;int index=navActive?navCount++:-1;if(index>=0){navRects.Add(r);navEnabled.Add(enabled);navDefault.Add(true);}bool clicked=false;
+   focused=index>=0&&index==focus&&keyboardMode&&enabled;
+   if(index>=0&&index==activate){activate=-1;if(enabled)clicked=true;}
    return clicked;
   }
 
@@ -187,15 +229,24 @@ namespace Nexoterra.World
     var text=new Rect(r.x+14,r.y,r.width-28,r.height);
     int size=r.height<44?15:r.height<58?19:22;
     // Silver: dark drop shadow, darker steel lower edge, bright silver face.
-    Write(new Rect(text.x+1,text.y+2,text.width,text.height),label,size,new Color(0,.06f,.02f,.85f),TextAnchor.MiddleCenter,true);
-    Write(new Rect(text.x,text.y+1,text.width,text.height),label,size,!enabled?new Color(.45f,.47f,.45f):new Color(.55f,.6f,.64f),TextAnchor.MiddleCenter,true);
-    Write(text,label,size,!enabled?new Color(.7f,.72f,.7f):lit?new Color(.98f,.99f,1f):new Color(.86f,.89f,.92f),TextAnchor.MiddleCenter,true);
+    WriteActionText(new Rect(text.x+1,text.y+2,text.width,text.height),label,size,new Color(0,.06f,.02f,.85f));
+    WriteActionText(new Rect(text.x,text.y+1,text.width,text.height),label,size,!enabled?new Color(.45f,.47f,.45f):new Color(.55f,.6f,.64f));
+    WriteActionText(text,label,size,!enabled?new Color(.7f,.72f,.7f):lit?new Color(.98f,.99f,1f):new Color(.86f,.89f,.92f));
    }
    return clicked;
+  }
+  static void WriteActionText(Rect rect,string label,int size,Color color)
+  {
+   if(label.IndexOf("<color=",System.StringComparison.Ordinal)>=0)WriteRich(rect,label,size,color,TextAnchor.MiddleCenter,true);
+   else Write(rect,label,size,color,TextAnchor.MiddleCenter,true);
   }
   // Horizontal volume slider: label + percentage, green hologram track with a draggable knob.
   public static float Slider(Rect r,string label,float value)
   {
+   bool clicked=FocusControl(r,out bool focused);int navIndex=navActive?navCount-1:-1;
+   if(clicked&&focused)sliderEditing=sliderEditing==navIndex?-1:navIndex;
+   bool editing=navIndex>=0&&sliderEditing==navIndex;
+   if(editing&&Mathf.Abs(sliderDelta)>.0001f){value=Mathf.Clamp01(value+sliderDelta);sliderDelta=0;GUI.changed=true;NexoAudio.Play("ui_hover",.16f);}
    int id=GUIUtility.GetControlID(FocusType.Passive,r);var e=Event.current;
    var track=new Rect(r.x+10,r.y+30,r.width-20,8);var hit=new Rect(r.x,r.y+18,r.width,r.height-14);
    if(GUI.enabled&&MobileTouchControls.TryConsumeTap(hit,out var touchPoint)){value=Mathf.Clamp01((touchPoint.x-track.x)/track.width);GUI.changed=true;NexoAudio.Play("ui_click",.5f);}
@@ -207,7 +258,7 @@ namespace Nexoterra.World
    }
    if(e.type==EventType.Repaint)
    {
-    bool active=GUIUtility.hotControl==id||hit.Contains(e.mousePosition);
+     bool active=GUIUtility.hotControl==id||hit.Contains(e.mousePosition)||focused||editing;
     NexoHud.Fill(r,Surface);Border(r,active?Teal:Edge);
     Write(new Rect(r.x+10,r.y+4,r.width-70,20),label,14,Text,TextAnchor.MiddleLeft,true);
     Write(new Rect(r.xMax-60,r.y+4,50,20),Mathf.RoundToInt(value*100)+"%",13,new Color(.62f,1f,.48f),TextAnchor.MiddleRight,true);

@@ -18,12 +18,12 @@ namespace Nexoterra.World {
   void OnDestroy(){foreach(var slug in companions.Values)if(slug)Destroy(slug.gameObject);}
   float collectAt;
   void Awake(){inventory=GetComponent<SlugInventory>();player=GetComponent<NexoterraThirdPerson>();}
-  void Update(){if(companions.Count>0){if(!rangeRing)rangeRing=HealingRadiusVisual.Ring(transform,followRadius,new Color(.2f,.8f,1,.45f));HealingRadiusVisual.Resize(rangeRing,followRadius);}else if(rangeRing)Destroy(rangeRing.gameObject);if(GameSession.Blocked)return;var k=Keyboard.current;if(NexoInput.Companion)Release();if(k==null)return;if(k.gKey.wasPressedThisFrame)Release();if(k.kKey.wasPressedThisFrame)CollectWater();if(k.jKey.wasPressedThisFrame)Corrupt();}
+  void Update(){if(companions.Count>0){if(!rangeRing)rangeRing=HealingRadiusVisual.Ring(transform,followRadius,new Color(.2f,.8f,1,.45f));HealingRadiusVisual.Resize(rangeRing,followRadius);}else if(rangeRing)Destroy(rangeRing.gameObject);if(GameSession.Blocked)return;var k=Keyboard.current;if(NexoInput.Companion)Release();if(NexoInput.Corrupt)Corrupt();if(k==null)return;if(k.gKey.wasPressedThisFrame)Release();if(k.kKey.wasPressedThisFrame)CollectWater();if(k.jKey.wasPressedThisFrame)Corrupt();}
   public void Release(){if(companion&&companion.changing){player.Notify("Espera a que termine la transformación");return;}if(companion){Recall();return;}var d=inventory.SelectedDefinition();if(d==null||inventory.IsBusy(d.id)){player.Notify("Espera a que regrese la babosa");return;}int index=inventory.equipped[inventory.selected];var go=new GameObject("Compañera suelta");Vector3 point=transform.position;
    // Keep the player's horizontal position and place the slug on the ground at their feet.
    if(Physics.Raycast(point+Vector3.up*.25f,Vector3.down,out var ground,2f,SlugHop.WorldMask,QueryTriggerInteraction.Ignore))
     point.y=ground.point.y;
-   go.transform.position=point;var released=go.AddComponent<LooseSlug>();companions[index]=released;released.Initialize(inventory,index);SlugAmbientSoundManager.PlayOnRelease(released.transform);player.Notify("G: llamar esta babosa · J: convertir con agua oscura");}
+   go.transform.position=point;var released=go.AddComponent<LooseSlug>();companions[index]=released;released.Initialize(inventory,index);SlugAmbientSoundManager.PlayOnRelease(released.transform);player.Notify(NexoInput.UsingGamepad?NexoInput.ButtonName(NexoInput.Binding(NexoInput.Act.Companion))+" llamar · "+NexoInput.ButtonName(NexoInput.Binding(NexoInput.Act.Corrupt))+" convertir":"G: llamar esta babosa · J: convertir con agua oscura");}
   public void Recall(){
    if(!companion)return;
    if(Vector3.Distance(companion.transform.position,transform.position)<=1.1f){CompleteRecall(companion);return;}
@@ -36,7 +36,8 @@ namespace Nexoterra.World {
    Destroy(slug.gameObject);
    player.Notify("Babosa guardada");
   }
-  public void CollectWater(){if(Time.time<collectAt)return;foreach(var r in FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None)){var mat=r.sharedMaterial;if(!mat||!mat.name.ToLower().Contains("carmesi"))continue;if(Vector3.Distance(r.bounds.ClosestPoint(transform.position),transform.position)>3)continue;inventory.darkWater++;collectAt=Time.time+2;player.Notify("Agua oscura: "+inventory.darkWater);return;}player.Notify("Acércate al agua carmesí y pulsa K");}
+  public bool TryCollectWater(){if(Time.time<collectAt)return false;foreach(var r in FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None)){var mat=r.sharedMaterial;if(!mat||!mat.name.ToLower().Contains("carmesi"))continue;if(Vector3.Distance(r.bounds.ClosestPoint(transform.position),transform.position)>3)continue;inventory.darkWater++;collectAt=Time.time+2;player.Notify("Agua oscura: "+inventory.darkWater);return true;}return false;}
+  public void CollectWater(){if(!TryCollectWater())player.Notify("Acércate al agua carmesí y pulsa K");}
   public void Corrupt(){if(!companion||companion.changing||companion.IsRecalling)return;var id=companion.Species;if(id.StartsWith("Malvada_")){player.Notify("Esta babosa ya es malvada");return;}if(id=="Elemental_Energia"||inventory.catalog.Find("Malvada_"+id)==null){player.Notify("Esta especie no tiene versión malvada disponible");return;}if(inventory.darkWater<=0){player.Notify("Recoge agua oscura con K");return;}inventory.darkWater--;companion.Change("Malvada_"+id);}
   // Dark-water panel shown beside the backpack, with key caps for K / G / J.
   void OnGUI(){
@@ -44,11 +45,11 @@ namespace Nexoterra.World {
    var panel=new Rect(8,34,156,262);NexoUi.Panel(panel);var inner=new Rect(panel.x+6,panel.y+6,panel.width-12,panel.height-12);
    NexoHud.Label(new Rect(inner.x,inner.y+6,inner.width,16),"AGUA OSCURA",11,NexoHud.Cyan,TextAnchor.MiddleCenter);
    NexoHud.Shadowed(new Rect(inner.x,inner.y+22,inner.width,34),inventory.darkWater.ToString(),26,Color.white,TextAnchor.MiddleCenter);
-   float x=NexoHud.KeyCap(inner.x+8,inner.y+66,"K");NexoHud.Label(new Rect(x+6,inner.y+62,inner.width-(x-inner.x)-8,34),"recolectar cerca del lago",11,NexoUi.Muted);
+    float x;if(NexoInput.UsingGamepad){NexoHud.GamepadCap(inner.x+8,inner.y+66,NexoInput.Binding(NexoInput.Act.Interact));x=inner.x+48;}else x=NexoHud.KeyCap(inner.x+8,inner.y+66,"K");NexoHud.Label(new Rect(x+6,inner.y+62,inner.width-(x-inner.x)-8,34),"recolectar cerca del lago",11,NexoUi.Muted);
    var release=new Rect(inner.x+4,inner.y+108,inner.width-8,56);if(NexoUi.Button(release,""))Release();
-   x=NexoHud.KeyCap(release.x+8,release.y+15,"G");NexoHud.Label(new Rect(x+6,release.y,release.xMax-x-8,release.height),(companion?"Llamar":"Soltar")+"\nseleccionada",12,NexoUi.Text,TextAnchor.MiddleLeft);
+    if(NexoInput.UsingGamepad){NexoHud.GamepadCap(release.x+8,release.y+15,NexoInput.Binding(NexoInput.Act.Companion));x=release.x+48;}else x=NexoHud.KeyCap(release.x+8,release.y+15,"G");NexoHud.Label(new Rect(x+6,release.y,release.xMax-x-8,release.height),(companion?"Llamar":"Soltar")+"\nseleccionada",12,NexoUi.Text,TextAnchor.MiddleLeft);
    var convert=new Rect(inner.x+4,inner.y+172,inner.width-8,56);if(NexoUi.Button(convert,""))Corrupt();
-   x=NexoHud.KeyCap(convert.x+8,convert.y+15,"J");NexoHud.Label(new Rect(x+6,convert.y,convert.xMax-x-8,convert.height),"Convertir\nen malvada",12,NexoUi.Text,TextAnchor.MiddleLeft);
+    if(NexoInput.UsingGamepad){NexoHud.GamepadCap(convert.x+8,convert.y+15,NexoInput.Binding(NexoInput.Act.Corrupt));x=convert.x+48;}else x=NexoHud.KeyCap(convert.x+8,convert.y+15,"J");NexoHud.Label(new Rect(x+6,convert.y,convert.xMax-x-8,convert.height),"Convertir\nen malvada",12,NexoUi.Text,TextAnchor.MiddleLeft);
    GUI.matrix=before;
   }
  }

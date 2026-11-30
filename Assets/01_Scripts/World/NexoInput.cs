@@ -10,8 +10,8 @@ namespace Nexoterra.World
  // Circle (+ stick sideways) roll, Triangle backpack, R3 companion, L3 sprint.
  public static class NexoInput
  {
-  public enum Act{Shoot,Aim,Reload,Interact,Dodge,Backpack,Map,Companion,Sprint}
-  public static readonly string[] ActNames={"Lanzar","Apuntar","Recargar","Recoger / alimentar","Voltereta","Mochila","Mapa","Compañera","Correr"};
+  public enum Act{Shoot,Aim,Reload,Interact,Dodge,Backpack,Map,Companion,Corrupt}
+  public static readonly string[] ActNames={"Lanzar","Apuntar","Recargar","Recoger / alimentar","Voltereta","Mochila","Mapa","Compañera","Transformar en malvada"};
   static readonly GamepadButton[] Defaults={GamepadButton.RightTrigger,GamepadButton.LeftTrigger,GamepadButton.West,GamepadButton.South,GamepadButton.East,GamepadButton.North,GamepadButton.Select,GamepadButton.RightStick,GamepadButton.LeftStick};
   // Buttons that can be assigned (sticks' directions, D-pad and Options stay fixed).
   public static readonly GamepadButton[] Assignable={GamepadButton.South,GamepadButton.East,GamepadButton.West,GamepadButton.North,GamepadButton.LeftShoulder,GamepadButton.RightShoulder,GamepadButton.LeftTrigger,GamepadButton.RightTrigger,GamepadButton.LeftStick,GamepadButton.RightStick,GamepadButton.Select};
@@ -30,7 +30,7 @@ namespace Nexoterra.World
   public static void ResetBindings(){binds=(GamepadButton[])Defaults.Clone();for(int i=0;i<binds.Length;i++)PlayerPrefs.DeleteKey(Key((Act)i));PlayerPrefs.Save();}
   static void Load(){if(binds!=null)return;binds=new GamepadButton[Defaults.Length];for(int i=0;i<binds.Length;i++)binds[i]=(GamepadButton)PlayerPrefs.GetInt(Key((Act)i),(int)Defaults[i]);}
   public static string ButtonName(GamepadButton b)=>b switch{
-   GamepadButton.South=>"X (Cruz)",GamepadButton.East=>"Círculo",GamepadButton.West=>"Cuadrado",GamepadButton.North=>"Triángulo",
+   GamepadButton.South=>"<color=#56B9FF>×</color>",GamepadButton.East=>"<color=#F26FA8>○</color>",GamepadButton.West=>"<color=#F26FA8>□</color>",GamepadButton.North=>"<color=#53E38A>△</color>",
    GamepadButton.LeftShoulder=>"L1",GamepadButton.RightShoulder=>"R1",GamepadButton.LeftTrigger=>"L2",GamepadButton.RightTrigger=>"R2",
    GamepadButton.LeftStick=>"L3",GamepadButton.RightStick=>"R3",GamepadButton.Select=>"Create",GamepadButton.Start=>"Options",_=>b.ToString()};
   static ButtonControl Ctl(Act a){var p=Pad;return p==null?null:p[Binding(a)];}
@@ -86,7 +86,7 @@ namespace Nexoterra.World
   static bool Held(ButtonControl b)=>b!=null&&b.isPressed;
   public static Vector2 Move{get{var touch=MobileTouchControls.Move;if(touch.sqrMagnitude>.01f)return touch;var p=Pad;if(p==null)return Vector2.zero;var v=p.leftStick.ReadValue();return v.magnitude<.15f?Vector2.zero:v;}}
   public static Vector2 Look{get{var p=Pad;if(p==null)return Vector2.zero;var v=p.rightStick.ReadValue();return v.magnitude<.12f?Vector2.zero:v*v.magnitude;}}
-  public static bool Sprint=>MobileTouchControls.Sprint||Pad!=null&&(HeldAct(Act.Sprint)||Pad.leftStick.ReadValue().magnitude>.92f);
+  public static bool Sprint=>Move.sqrMagnitude>.01f;
   public static bool Aim=>MobileTouchControls.Aim||HeldAct(Act.Aim);
   public static bool Shoot=>MobileTouchControls.ShootPressed||Pressed(Act.Shoot);
   public static bool Reload=>Pressed(Act.Reload);
@@ -95,6 +95,7 @@ namespace Nexoterra.World
   public static bool Backpack=>Pressed(Act.Backpack);
   public static bool Map=>MobileTouchControls.MapPressed||Pressed(Act.Map);
   public static bool Companion=>MobileTouchControls.CompanionPressed||Pressed(Act.Companion);
+  public static bool Corrupt=>Pressed(Act.Corrupt);
   public static bool Pause=>MobileTouchControls.PausePressed||Pad!=null&&Down(Pad.startButton);
   public static bool Emotes=>Pad!=null&&Held(Pad.leftShoulder)&&Down(Pad.dpad.down);
   public static int Cycle=>Pad==null||Held(Pad.leftShoulder)&&Pad.dpad.ReadValue().sqrMagnitude>0?0:Down(Pad.rightShoulder)?1:Down(Pad.leftShoulder)?-1:0;
@@ -102,35 +103,36 @@ namespace Nexoterra.World
   public static int Slot{get{var p=Pad;if(p==null||Held(p.leftShoulder))return -1;if(Down(p.dpad.up))return 0;if(Down(p.dpad.right))return 1;if(Down(p.dpad.down))return 2;if(Down(p.dpad.left))return 3;return -1;}}
   // Menu-style direction this frame (D-pad or left-stick flick).
   public static Vector2Int NavStep{get{var p=Pad;if(p==null)return Vector2Int.zero;int x=(Down(p.dpad.right)||Down(p.leftStick.right)?1:0)-(Down(p.dpad.left)||Down(p.leftStick.left)?1:0);int y=(Down(p.dpad.down)||Down(p.leftStick.down)?1:0)-(Down(p.dpad.up)||Down(p.leftStick.up)?1:0);return new Vector2Int(x,y);}}
-  public static bool Confirm=>Pad!=null&&Down(Pad.buttonSouth);
-  public static bool Cancel=>Pad!=null&&Down(Pad.buttonEast);
+  public static Vector2Int NavDirection{get{var p=Pad;if(p==null)return Vector2Int.zero;Vector2 d=p.dpad.ReadValue();if(d.sqrMagnitude<.25f){d=p.leftStick.ReadValue();if(d.sqrMagnitude<.36f)return Vector2Int.zero;}return Mathf.Abs(d.x)>Mathf.Abs(d.y)?new Vector2Int(d.x>0?1:-1,0):new Vector2Int(0,d.y>0?-1:1);}}
+  public static bool Confirm=>UsingGamepad&&Pad!=null&&Down(Pad.buttonSouth);
+  public static bool Cancel=>UsingGamepad&&Pad!=null&&Down(Pad.buttonEast);
   public static bool AnyActivity{get{var p=Pad;return MobileTouchControls.HasGameplayActivity||Move!=Vector2.zero||Look!=Vector2.zero||p!=null&&HasGamepadActivity(p);}}
 
   public static void DrawGameplayControls(float left,float right,float y,float step)
   {
    if(UsingGamepad)
    {
-    NexoHud.ControlRow(left,y,"caminar","L-Stick");NexoHud.ControlRow(left,y+step,"correr",ButtonName(Binding(Act.Sprint)));
-    NexoHud.ControlRow(left,y+step*2,"voltereta",ButtonName(Binding(Act.Dodge)));NexoHud.ControlRow(left,y+step*3,"recoger",ButtonName(Binding(Act.Interact)));
-    NexoHud.ControlRow(left,y+step*4,"alimentar",ButtonName(Binding(Act.Interact)));NexoHud.ControlRow(left,y+step*5,"gestos","L1","+","↓");
-    NexoHud.ControlRow(right,y,"apuntar",ButtonName(Binding(Act.Aim)));NexoHud.ControlRow(right,y+step,"lanzar",ButtonName(Binding(Act.Shoot)));
-    NexoHud.ControlRow(right,y+step*2,"recargar",ButtonName(Binding(Act.Reload)));NexoHud.ControlRow(right,y+step*3,"mochila",ButtonName(Binding(Act.Backpack)));
-    NexoHud.ControlRow(right,y+step*4,"compañera",ButtonName(Binding(Act.Companion)));NexoHud.ControlRow(right,y+step*5,"menú",ButtonName(GamepadButton.Start));
+    NexoHud.GamepadControlRow(left,y,"mover · siempre corre","L-STICK");
+    NexoHud.GamepadControlRow(left,y+step,"voltereta",Binding(Act.Dodge));NexoHud.GamepadControlRow(left,y+step*2,"recoger / alimentar",Binding(Act.Interact));
+    NexoHud.GamepadComboRow(left,y+step*3,"gestos",GamepadButton.LeftShoulder,"↓");NexoHud.GamepadControlRow(left,y+step*4,"mapa",Binding(Act.Map));
+    NexoHud.GamepadControlRow(left,y+step*5,"menú / convertir",GamepadButton.Start,Binding(Act.Corrupt));
+    NexoHud.GamepadControlRow(right,y,"apuntar",Binding(Act.Aim));NexoHud.GamepadControlRow(right,y+step,"lanzar",Binding(Act.Shoot));
+    NexoHud.GamepadControlRow(right,y+step*2,"recargar",Binding(Act.Reload));NexoHud.GamepadControlRow(right,y+step*3,"mochila",Binding(Act.Backpack));
+    NexoHud.GamepadControlRow(right,y+step*4,"compañera",Binding(Act.Companion));NexoHud.GamepadControlRow(right,y+step*5,"aceptar / volver",GamepadButton.South,GamepadButton.East);
    }
    else if(UsingTouch)
    {
-    NexoHud.ControlRow(left,y,"caminar · joystick leve");NexoHud.ControlRow(left,y+step,"correr al empujar fuerte");
-    NexoHud.ControlRow(left,y+step*2,"voltereta","Icono bota");NexoHud.ControlRow(left,y+step*3,"recoger","Usar");
-    NexoHud.ControlRow(left,y+step*4,"alimentar","Usar");NexoHud.ControlRow(left,y+step*5,"mapa · botón superior");
+    NexoHud.ControlRow(left,y,"mover / correr · joystick");NexoHud.ControlRow(left,y+step,"voltereta","Icono bota");NexoHud.ControlRow(left,y+step*2,"recoger / alimentar","Usar");
+    NexoHud.ControlRow(left,y+step*3,"mapa · botón superior");NexoHud.ControlRow(left,y+step*4,"menú · pausa");
     NexoHud.ControlRow(right,y,"autoapunta al centrar");NexoHud.ControlRow(right,y+step,"disparo manual · lanzadora");
     NexoHud.ControlRow(right,y+step*2,"recargar","Automática");NexoHud.ControlRow(right,y+step*3,"mochila","HUD");
     NexoHud.ControlRow(right,y+step*4,"compañera","COMP");NexoHud.ControlRow(right,y+step*5,"menú","Ⅱ");
    }
    else
    {
-    NexoHud.ControlRow(left,y,"caminar","W","A","S","D");NexoHud.ControlRow(left,y+step,"correr","Mayús");
-    NexoHud.ControlRow(left,y+step*2,"voltereta","Ctrl","+","A","/","D");NexoHud.ControlRow(left,y+step*3,"recoger","E");
-    NexoHud.ControlRow(left,y+step*4,"alimentar","F");NexoHud.ControlRow(left,y+step*5,"gestos","B");
+    NexoHud.ControlRow(left,y,"mover / correr","W","A","S","D");
+    NexoHud.ControlRow(left,y+step,"voltereta","Ctrl","+","A","/","D");NexoHud.ControlRow(left,y+step*2,"recoger","E");
+    NexoHud.ControlRow(left,y+step*3,"alimentar","F");NexoHud.ControlRow(left,y+step*4,"gestos","B");NexoHud.ControlRow(left,y+step*5,"mapa","M");
     NexoHud.ControlRow(right,y,"apuntar","Clic der");NexoHud.ControlRow(right,y+step,"lanzar","Clic izq");
     NexoHud.ControlRow(right,y+step*2,"recargar","R");NexoHud.ControlRow(right,y+step*3,"mochila","Alt");
     NexoHud.ControlRow(right,y+step*4,"compañera","G");NexoHud.ControlRow(right,y+step*5,"menú","Esc");
@@ -161,7 +163,7 @@ namespace Nexoterra.World
     if(NexoUi.Button(new Rect(x+half*.5f,yy+2,half*.5f,36),label,listening==i)&&!wasListening&&listening<0){listening=i;listenFrame=Time.frameCount;}
    }
    y+=Mathf.Ceil(ActNames.Length/2f)*row+6;
-   NexoUi.Write(new Rect(rect.x,y,rect.width,40),"Fijos: stick izq. mover · stick der. cámara · L1/R1 cambiar babosa · cruceta ranura 1–4 · L1 + abajo gestos · Options pausa.\nEn la mochila: cruceta mueve, X coge/suelta, Círculo cancela.",12,NexoUi.Muted);
+   NexoUi.WriteRich(new Rect(rect.x,y,rect.width,40),"Fijos: stick izq. mover y correr · stick der. cámara · L1/R1 cambiar babosa · cruceta ranura 1–4 · L1 + abajo gestos · Options pausa.\nEn la mochila: cruceta mueve, "+ButtonName(GamepadButton.South)+" coge/suelta, "+ButtonName(GamepadButton.East)+" cancela.",12,NexoUi.Muted);
    if(wasListening||listening>=0)return false;
    float half2=(rect.width-16)/2;
    if(NexoUi.Button(new Rect(rect.x,rect.yMax-50,half2,50),"POR DEFECTO"))ResetBindings();

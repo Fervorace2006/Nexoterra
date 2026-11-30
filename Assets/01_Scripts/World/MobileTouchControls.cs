@@ -24,7 +24,7 @@ namespace Nexoterra.World
         public static Vector2 Move => IsEnabled ? current.moveValue : Vector2.zero;
         public static Vector2 LookDelta => IsEnabled ? current.lookDelta : Vector2.zero;
         public static bool Aim => IsEnabled && current.aimEnabled;
-        public static bool Sprint => IsEnabled && current.moveValue.sqrMagnitude >= .60f;
+        public static bool Sprint => IsEnabled && current.moveValue.sqrMagnitude > .01f;
         public static bool ShootPressed => IsEnabled && current.shootPressed;
         public static bool DodgePressed => IsEnabled && current.dodgePressed;
         public static bool InteractPressed => IsEnabled && current.interactPressed;

@@ -8,7 +8,7 @@ namespace Nexoterra.World
   public const string MenuScene="Nexoterra_Menu",WorldScene="Nexoterra_Jardines";
   static FrontEndMenu loader;bool multiplayer,direct,settings;string ip="127.0.0.1",port="7777";string joinCode="";bool loading;float progress;string error;Texture2D artwork,logo,logoCutout,menuBackground;
   bool selectingLevel;
-  void Awake(){artwork=Resources.Load<Texture2D>("Nexoterra/Loading");logo=Resources.Load<Texture2D>("Nexoterra/UI/Logo");logoCutout=Resources.Load<Texture2D>("Nexoterra/UI/Logo_Cutout");menuBackground=Resources.Load<Texture2D>("Nexoterra/UI/MenuBackground");Time.timeScale=1;Cursor.lockState=CursorLockMode.None;Cursor.visible=true;}
+  void Awake(){NexoUi.ResetFocus();artwork=Resources.Load<Texture2D>("Nexoterra/Loading");logo=Resources.Load<Texture2D>("Nexoterra/UI/Logo");logoCutout=Resources.Load<Texture2D>("Nexoterra/UI/Logo_Cutout");menuBackground=Resources.Load<Texture2D>("Nexoterra/UI/MenuBackground");Time.timeScale=1;Cursor.lockState=CursorLockMode.None;Cursor.visible=true;}
   public static void Load(string scene)
   {
    if(loader&&loader.loading)return;
@@ -69,7 +69,7 @@ namespace Nexoterra.World
     var status=new Rect(x,panel.yMax-28-50-16-56,w,56);var tone=room.Busy?NexoUi.Amber:NexoUi.Teal;
     NexoHud.Fill(status,NexoUi.Surface);NexoHud.Fill(new Rect(status.x,status.y,3,status.height),tone);
     NexoUi.Write(new Rect(status.x+16,status.y,status.width-24,status.height),(room.Busy?"● ":"")+room.Status,14,tone);
-    if(NexoHud.Button(new Rect(x,panel.yMax-28-50,w,50),room.Busy?"CANCELAR CONEXIÓN":"VOLVER")||(NexoUi.BackPressed&&!room.Busy)){room.Cancel();multiplayer=false;NexoUi.ResetFocus();}
+    if(NexoHud.Button(new Rect(x,panel.yMax-28-50,w,50),room.Busy?"CANCELAR CONEXIÓN":"VOLVER")||NexoUi.BackPressed){room.Cancel();multiplayer=false;NexoUi.ResetFocus();}
     NexoUi.EndNav();
    }
    else if(selectingLevel)
@@ -78,7 +78,7 @@ namespace Nexoterra.World
     NexoUi.Title(new Rect(panel.x+32,panel.y+24,panel.width-64,64),"SELECCIONAR NIVEL","Solo puedes elegir episodios que ya completaste.");
     bool[] completed=GameSession.CompletedLevelSnapshot();
     for(int i=0;i<CampaignLevel.Scenes.Length;i++){int col=i%2,row=i/2;var rect=new Rect(panel.x+32+col*220,panel.y+112+row*92,204,72);bool unlocked=i<completed.Length&&completed[i];GUI.enabled=unlocked;bool choose=NexoHud.Button(rect,(i+1)+" · "+CampaignLevel.Titles[i]);GUI.enabled=true;if(choose)GameSession.BeginLevel(i);NexoUi.Write(new Rect(rect.x,rect.yMax,rect.width,16),unlocked?"COMPLETADO":"BLOQUEADO",10,unlocked?NexoUi.Teal:NexoUi.Muted,TextAnchor.MiddleCenter,true);}
-    if(NexoHud.Button(new Rect(panel.x+32,panel.yMax-68,panel.width-64,44),"VOLVER")){selectingLevel=false;NexoUi.ResetFocus();}
+    if(NexoHud.Button(new Rect(panel.x+32,panel.yMax-68,panel.width-64,44),"VOLVER")||NexoUi.BackPressed){selectingLevel=false;NexoUi.ResetFocus();}
     NexoUi.EndNav();
    }
    else
@@ -88,14 +88,6 @@ namespace Nexoterra.World
     else NexoHud.Backdrop(null);
     NexoHud.Scale();NexoUi.BeginNav();
     if(logoCutout)GUI.DrawTexture(new Rect(370,26,540,180),logoCutout,ScaleMode.ScaleToFit);
-    if(NexoUi.IconButton(new Rect(24,20,84,72),"Icon_Gear")){settings=true;NexoUi.ResetFocus();}
-    if(NexoUi.IconButton(new Rect(1172,20,84,72),"Icon_Close")){
-#if UNITY_EDITOR
-     UnityEditor.EditorApplication.isPlaying=false;
-#else
-     Application.Quit();
-#endif
-    }
     bool hasSave=GameSession.SavedGameExists;
     const float h=66,gap=12;
     int buttonCount=hasSave?3:4;
@@ -106,6 +98,14 @@ namespace Nexoterra.World
     GUI.enabled=hasSave;if(NexoHud.Button(new Rect(x,y,w,h),"CONTINUAR")){if(!GameSession.BeginSaved(out error))Debug.LogWarning(error);}GUI.enabled=true;y+=h+gap;
     if(NexoHud.Button(new Rect(x,y,w,h),"SELECCIONAR NIVEL")){selectingLevel=true;NexoUi.ResetFocus();}y+=h+gap;
     if(NexoHud.Button(new Rect(x,y,w,h),"MULTIJUGADOR")){multiplayer=true;NexoUi.ResetFocus();}
+    if(NexoUi.IconButton(new Rect(24,20,84,72),"Icon_Gear")){settings=true;NexoUi.ResetFocus();}
+    if(NexoUi.IconButton(new Rect(1172,20,84,72),"Icon_Close")){
+#if UNITY_EDITOR
+     UnityEditor.EditorApplication.isPlaying=false;
+#else
+     Application.Quit();
+#endif
+    }
     if(error!=null)NexoUi.Write(new Rect(340,stack.yMax+16,600,22),error,13,NexoUi.Danger,TextAnchor.MiddleCenter);
     NexoUi.EndNav();
    }

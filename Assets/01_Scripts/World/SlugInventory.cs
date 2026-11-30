@@ -292,8 +292,12 @@ namespace Nexoterra.World
         List<int> Visible(){var v=new List<int>();for(int i=0;i<owned.Count;i++)if(!onlyElementals||(catalog.Find(owned[i])?.IsElemental??false))v.Add(i);return v;}
         void PadBackpack()
         {
-            if(NexoInput.Pad==null)return;
+            if(!NexoInput.UsingGamepad||NexoInput.Pad==null)return;
             var step=NexoInput.NavStep;bool ok=NexoInput.Confirm,cancel=NexoInput.Cancel;
+            if(NexoInput.Pad.leftShoulder.wasPressedThisFrame||NexoInput.Pad.rightShoulder.wasPressedThisFrame)
+            {
+                onlyElementals=NexoInput.Pad.rightShoulder.wasPressedThisFrame;scroll=Vector2.zero;padIndex=0;padOnBar=false;padHeld=-1;padHeldSlot=-1;
+            }
             if(step!=Vector2Int.zero||ok||cancel)padActive=true;
             if(Mouse.current!=null&&Mouse.current.delta.ReadValue().sqrMagnitude>4)padActive=false;
             var v=Visible();
@@ -342,7 +346,7 @@ namespace Nexoterra.World
         void DrawEquipBar()
         {
             NexoUi.Panel(new Rect(320,552,640,156));
-            NexoUi.Write(new Rect(330,557,620,20),dragging||padHeld>=0?"SUELTA EN UN ESPACIO PARA EQUIPARLA":padActive?"EQUIPO · cruceta para moverte, X para coger y soltar":"EQUIPO · arrastra para ordenar",12,dragging?NexoUi.Amber:NexoUi.Teal,TextAnchor.MiddleCenter,true);
+            NexoUi.Write(new Rect(330,557,620,20),dragging||padHeld>=0?"SUELTA EN UN ESPACIO PARA EQUIPARLA":padActive?"EQUIPO · cruceta: moverse · L1/R1: filtros · X: coger/suelta · ○: volver":"EQUIPO · arrastra para ordenar",12,dragging?NexoUi.Amber:NexoUi.Teal,TextAnchor.MiddleCenter,true);
             var e=Event.current;
             for(int s=0;s<6;s++)
             {

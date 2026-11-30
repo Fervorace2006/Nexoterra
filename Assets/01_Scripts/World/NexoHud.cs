@@ -1,4 +1,6 @@
 using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 using System.Linq;
 using System.Collections.Generic;
 namespace Nexoterra.World
@@ -85,8 +87,14 @@ namespace Nexoterra.World
   }
   public static void PortraitFrame(Rect r,Texture2D portrait,Color accent)
   {
+   PortraitFrame(r,portrait,accent,false);
+  }
+  public static void PortraitFrame(Rect r,Texture2D portrait,Color accent,bool mirrored)
+  {
    NexoUi.DrawKit(r,"Frame_Orange");   // frame first: its center is opaque
-   NexoUi.Portrait(new Rect(r.x+r.width*.13f,r.y+r.height*.13f,r.width*.74f,r.height*.74f),portrait,accent);
+   var inner=new Rect(r.x+r.width*.13f,r.y+r.height*.13f,r.width*.74f,r.height*.74f);
+   if(mirrored&&portrait){NexoUi.Portrait(inner,null,accent);var tint=GUI.color;GUI.color=Color.white;GUI.DrawTextureWithTexCoords(inner,portrait,new Rect(1,0,-1,1),true);GUI.color=tint;}
+   else NexoUi.Portrait(inner,portrait,accent);
   }
   // Painted metal bar frame (Kit/Bar_Long.png, 523x80) with capsules inside its measured groove (x 46–496, y 12–58).
   public static void FramedLifeBar(Rect r,float fraction,float trail,Color color)
@@ -118,7 +126,72 @@ namespace Nexoterra.World
    }
    Label(new Rect(x+4,y,220,26),description,13,NexoUi.Text,TextAnchor.MiddleLeft);
   }
+  public static void GamepadControlRow(float x,float y,string description,GamepadButton button)
+  {
+   GamepadCap(x,y,button);Label(new Rect(x+40,y,190,26),description,13,NexoUi.Text,TextAnchor.MiddleLeft);
+  }
+  public static void GamepadControlRow(float x,float y,string description,string control)
+  {
+   GamepadTextCap(x,y,control);Label(new Rect(x+52,y,178,26),description,13,NexoUi.Text,TextAnchor.MiddleLeft);
+  }
+  public static void GamepadControlRow(float x,float y,string description,GamepadButton first,GamepadButton second)
+  {
+   float after=GamepadCap(x,y,first);GamepadCap(after+5,y,second);Label(new Rect(after+45,y,160,26),description,13,NexoUi.Text,TextAnchor.MiddleLeft);
+  }
+  public static void GamepadComboRow(float x,float y,string description,GamepadButton button,string direction)
+  {
+   float after=GamepadCap(x,y,button);GamepadTextCap(after+5,y,direction);Label(new Rect(after+49,y,166,26),description,13,NexoUi.Text,TextAnchor.MiddleLeft);
+  }
+  static GUIStyle gamepadCapStyle;
+  public static float GamepadCap(float x,float y,GamepadButton button)
+  {
+   bool face=button==GamepadButton.South||button==GamepadButton.East||button==GamepadButton.West||button==GamepadButton.North;
+   string label=button switch
+   {
+    GamepadButton.South=>"×",GamepadButton.East=>"○",GamepadButton.West=>"□",GamepadButton.North=>"△",
+    GamepadButton.LeftShoulder=>"L1",GamepadButton.RightShoulder=>"R1",GamepadButton.LeftTrigger=>"L2",GamepadButton.RightTrigger=>"R2",
+    GamepadButton.LeftStick=>"L3",GamepadButton.RightStick=>"R3",GamepadButton.Select=>"CREATE",GamepadButton.Start=>"OPTIONS",_=>button.ToString().ToUpperInvariant()
+   };
+   Color accent=button switch
+   {
+    GamepadButton.South=>new Color(.25f,.68f,1f),GamepadButton.East=>new Color(1f,.35f,.65f),
+    GamepadButton.West=>new Color(1f,.35f,.65f),GamepadButton.North=>new Color(.28f,.9f,.5f),_=>NexoUi.Teal
+   };
+   float width=face?28:label.Length>4?54:38;var rect=new Rect(x,y+(26-(face?26:22))*.5f,width,face?26:22);
+   if(Event.current.type==EventType.Repaint)
+   {
+    if(face)
+    {
+     GUI.DrawTexture(rect,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,accent,0,13);
+     var inner=new Rect(rect.x+2,rect.y+2,rect.width-4,rect.height-4);
+     GUI.DrawTexture(inner,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,new Color(.02f,.055f,.07f,.98f),0,11);
+     if(gamepadCapStyle==null)gamepadCapStyle=new GUIStyle(GUI.skin.label){alignment=TextAnchor.MiddleCenter,fontSize=20,fontStyle=FontStyle.Bold,padding=new RectOffset(0,0,0,0)};
+     gamepadCapStyle.normal.textColor=accent;GUI.Label(rect,label,gamepadCapStyle);
+    }
+    else
+    {
+     Fill(rect,new Color(.035f,.095f,.115f,.98f));Fill(new Rect(rect.x,rect.yMax-2,rect.width,2),new Color(accent.r,accent.g,accent.b,.85f));
+     Label(new Rect(rect.x,rect.y-1,rect.width,rect.height),label,label.Length>4?9:11,Color.Lerp(NexoUi.Text,accent,.32f),TextAnchor.MiddleCenter);
+    }
+   }
+   return x+width+4;
+  }
+  static void GamepadTextCap(float x,float y,string label)
+  {
+   var rect=new Rect(x,y+2,42,22);Fill(rect,new Color(.035f,.095f,.115f,.98f));Fill(new Rect(rect.x,rect.yMax-2,rect.width,2),NexoUi.Teal);
+   Label(rect,label,11,NexoUi.Text,TextAnchor.MiddleCenter);
+  }
   static Texture2D vignette;static GUIStyle field;static TouchScreenKeyboard mobileKeyboard;static Rect mobileKeyboardRect;
+  static bool padKeyboardOpen;static Rect padKeyboardField;static string padKeyboardText="";static int padKeyboardRow,padKeyboardColumn,padKeyboardFrame=-1,padKeyboardMax=64;static float padKeyboardRepeatAt;static Vector2Int padKeyboardRepeatDirection;
+  static readonly string[][] padKeyboardRows={
+   new[]{"1","2","3","4","5","6","7","8","9","0"},
+   new[]{"Q","W","E","R","T","Y","U","I","O","P"},
+   new[]{"A","S","D","F","G","H","J","K","L","BORRAR"},
+   new[]{"Z","X","C","V","B","N","M","-","_"},
+   new[]{"ESPACIO","LISTO"}
+  };
+  public static bool GamepadKeyboardActive=>padKeyboardOpen;
+  public static void CloseGamepadKeyboard(){padKeyboardOpen=false;padKeyboardRepeatDirection=Vector2Int.zero;}
   // Full-screen menu backdrop: key art cropped to fill, deep-water tint, vignette and slow caustic bands.
   public static void Backdrop(Texture2D art)
   {
@@ -134,13 +207,20 @@ namespace Nexoterra.World
   public static string Field(Rect r,string value,int max)
   {
    if(field==null){field=new GUIStyle(GUI.skin.textField){fontSize=19,alignment=TextAnchor.MiddleLeft,padding=new RectOffset(14,14,6,6)};foreach(var s in new[]{field.normal,field.hover,field.focused,field.active}){s.background=Texture2D.whiteTexture;}field.normal.textColor=field.hover.textColor=NexoUi.Text;field.focused.textColor=field.active.textColor=Color.white;}
+   bool padFocus;bool padActivate=NexoUi.FieldControl(r,out padFocus);
+   if(padActivate&&NexoInput.UsingGamepad){padKeyboardOpen=true;padKeyboardField=r;padKeyboardText=value;padKeyboardRow=1;padKeyboardColumn=0;padKeyboardRepeatDirection=Vector2Int.zero;}
+   if(padKeyboardOpen&&padKeyboardField==r)
+   {
+    if(!NexoInput.UsingGamepad)CloseGamepadKeyboard();
+    else{padKeyboardMax=max;HandleGamepadKeyboard(max);value=padKeyboardText;}
+   }
    bool touchFocus=MobileTouchControls.TryGetPointer(out var touchPosition)&&r.Contains(touchPosition);
    if(GUI.enabled&&MobileTouchControls.TryConsumeTap(r)&&MobileTouchControls.IsEnabled)
    {
     var keyboardType=max<=5?TouchScreenKeyboardType.NumberPad:max>=30?TouchScreenKeyboardType.NumbersAndPunctuation:TouchScreenKeyboardType.Default;
     mobileKeyboard=TouchScreenKeyboard.Open(value,keyboardType,false,false,false,false,"Escribe aquí",max);mobileKeyboardRect=r;
    }
-   bool focus=GUI.enabled&&(r.Contains(Event.current.mousePosition)||touchFocus||MobileTouchControls.IsEnabled&&mobileKeyboard!=null&&mobileKeyboardRect==r);
+   bool focus=GUI.enabled&&(r.Contains(Event.current.mousePosition)||touchFocus||padFocus||padKeyboardOpen&&padKeyboardField==r||MobileTouchControls.IsEnabled&&mobileKeyboard!=null&&mobileKeyboardRect==r);
    Fill(r,focus?NexoUi.Teal:NexoUi.Edge);
    var old=GUI.backgroundColor;GUI.backgroundColor=GUI.enabled?new Color(.03f,.075f,.095f):new Color(.04f,.06f,.07f);
    string result=GUI.TextField(new Rect(r.x+1,r.y+1,r.width-2,r.height-2),value,max,field);
@@ -152,6 +232,55 @@ namespace Nexoterra.World
    GUI.backgroundColor=old;Fill(new Rect(r.x,r.yMax-2,r.width,2),focus?NexoUi.Teal:NexoUi.Edge*1.5f);
    return result;
   }
+  static Vector2Int ReadPadKeyboardStep()
+  {
+   var step=NexoInput.NavDirection;if(step==Vector2Int.zero){padKeyboardRepeatDirection=Vector2Int.zero;return step;}
+   if(step!=padKeyboardRepeatDirection){padKeyboardRepeatDirection=step;padKeyboardRepeatAt=Time.unscaledTime+.3f;return step;}
+   if(Time.unscaledTime>=padKeyboardRepeatAt){padKeyboardRepeatAt=Time.unscaledTime+.12f;return step;}
+   return Vector2Int.zero;
+  }
+  static void HandleGamepadKeyboard(int max)
+  {
+   if(padKeyboardFrame==Time.frameCount)return;padKeyboardFrame=Time.frameCount;
+   var step=ReadPadKeyboardStep();if(step.x!=0)padKeyboardColumn=Mathf.Clamp(padKeyboardColumn+step.x,0,padKeyboardRows[padKeyboardRow].Length-1);
+   if(step.y!=0){padKeyboardRow=Mathf.Clamp(padKeyboardRow+step.y,0,padKeyboardRows.Length-1);padKeyboardColumn=Mathf.Clamp(padKeyboardColumn,0,padKeyboardRows[padKeyboardRow].Length-1);}
+   if(NexoInput.Cancel){CloseGamepadKeyboard();return;}
+   if(NexoInput.Confirm)ApplyGamepadKey(max);
+  }
+  static void ApplyGamepadKey(int max)
+  {
+   string key=padKeyboardRows[padKeyboardRow][padKeyboardColumn];
+   if(key=="LISTO"){CloseGamepadKeyboard();return;}
+   if(key=="BORRAR"){if(padKeyboardText.Length>0)padKeyboardText=padKeyboardText.Substring(0,padKeyboardText.Length-1);return;}
+   string addition=key=="ESPACIO"?" ":key;
+   if(padKeyboardText.Length<max)padKeyboardText+=addition;
+  }
+  public static void DrawGamepadKeyboardOverlay(){if(padKeyboardOpen&&Event.current.type==EventType.Repaint)DrawGamepadKeyboard();}
+  static void DrawGamepadKeyboard()
+  {
+   var panel=new Rect(270,174,740,372);NexoUi.Panel(panel);NexoUi.Title(new Rect(panel.x+24,panel.y+16,panel.width-48,52),"TECLADO EN PANTALLA","Elige letras o números con la cruceta o el stick.");
+   var typed=new Rect(panel.x+28,panel.y+72,panel.width-56,32);Fill(typed,new Color(.015f,.04f,.05f,.98f));NexoUi.Write(new Rect(typed.x+10,typed.y,typed.width-20,typed.height),padKeyboardText,16,NexoUi.Text,TextAnchor.MiddleLeft,true);
+   float startY=panel.y+118,gap=5,rowH=37,available=panel.width-56,cell=(available-gap*9)/10;
+   for(int row=0;row<padKeyboardRows.Length;row++)
+   {
+    var keys=padKeyboardRows[row];float y=startY+row*(rowH+gap);
+    if(row==4)
+    {
+     float width=(available-gap)/2;
+     for(int col=0;col<keys.Length;col++)DrawGamepadKey(new Rect(panel.x+28+col*(width+gap),y,width,rowH),keys[col],padKeyboardRow==row&&padKeyboardColumn==col,row,col);
+    }
+    else for(int col=0;col<keys.Length;col++)DrawGamepadKey(new Rect(panel.x+28+col*(cell+gap),y,cell,rowH),keys[col],padKeyboardRow==row&&padKeyboardColumn==col,row,col);
+   }
+   NexoUi.WriteRich(new Rect(panel.x+24,panel.yMax-24,panel.width-48,18),"<color=#56B9FF>×</color> elegir   <color=#F26FA8>○</color> cerrar",12,NexoUi.Muted,TextAnchor.MiddleCenter,true);
+  }
+  static void DrawGamepadKey(Rect r,string key,bool selected,int row,int column)
+  {
+   var e=Event.current;
+   if(e.type==EventType.MouseDown&&e.button==0&&r.Contains(e.mousePosition)){padKeyboardRow=row;padKeyboardColumn=column;ApplyGamepadKey(padKeyboardMax);e.Use();}
+   if(selected)Fill(r,new Color(.1f,.5f,.55f));else Fill(r,new Color(.035f,.095f,.115f,.98f));
+   NexoHud.Brackets(r,selected?NexoHud.Orange:NexoUi.Edge,7,selected?2:1);
+   NexoUi.Write(new Rect(r.x+2,r.y,r.width-4,r.height),key,selected?14:12,selected?Color.white:NexoUi.Text,TextAnchor.MiddleCenter,true);
+  }
   static readonly System.Collections.Generic.Dictionary<int,GUIStyle> labelStyles=new System.Collections.Generic.Dictionary<int,GUIStyle>();
   public static void Label(Rect r,string value,int size,Color color,TextAnchor alignment=TextAnchor.UpperLeft){int key=size*16+(int)alignment;if(!labelStyles.TryGetValue(key,out var style)){style=new GUIStyle(GUI.skin.label){fontSize=size,fontStyle=size>=22?FontStyle.Bold:FontStyle.Normal,alignment=alignment,wordWrap=true};labelStyles[key]=style;}style.normal.textColor=color;GUI.Label(r,value,style);}
   // Menu buttons come from the shared UI kit (states + keyboard/gamepad focus).
@@ -159,8 +288,27 @@ namespace Nexoterra.World
   public static bool PrimaryButton(Rect r,string title)=>NexoUi.Action(r,title,true);
   public static void HealthBar(Rect r,float fraction,Color color){Panel(r);Capsules(new Rect(r.x+12,r.y+10,r.width-24,r.height-20),fraction,fraction,color);}
   readonly Dictionary<EnemyCombatant,float> combatants=new Dictionary<EnemyCombatant,float>();
+  readonly List<ArenaSession.RivalHudInfo> multiplayerRivals=new List<ArenaSession.RivalHudInfo>();
   float nextCombatScan;
   void DrawOpponents(){
+   var arena=ArenaSession.Current;
+   if(arena){
+    arena.CopyRivalHudInfo(multiplayerRivals);
+    if(multiplayerRivals.Count>0){
+     multiplayerRivals.Sort((a,b)=>((a.position-player.transform.position).sqrMagnitude).CompareTo((b.position-player.transform.position).sqrMagnitude));
+     var rival=multiplayerRivals[0];float fraction=Mathf.Clamp01(rival.health/100f);
+     PortraitFrame(new Rect(1166,14,98,98),rival.female?femalePortrait:malePortrait,EnemyLife,true);
+     FramedLifeBar(new Rect(826,20,340,52),fraction,fraction,EnemyLife);
+     Shadowed(new Rect(846,72,316,20),(string.IsNullOrEmpty(rival.name)?"JUGADOR "+rival.clientId:rival.name).ToUpperInvariant(),15,Color.white,TextAnchor.MiddleRight);
+     Shadowed(new Rect(846,92,316,16),Mathf.CeilToInt(rival.health)+" / 100 PV",11,new Color(1,.75f,.7f),TextAnchor.MiddleRight);
+     for(int i=1;i<Mathf.Min(4,multiplayerRivals.Count);i++){
+      var other=multiplayerRivals[i];float y=124+(i-1)*42;float otherFraction=Mathf.Clamp01(other.health/100f);var row=Plate(new Rect(1030,y,234,36),false,EnemyLife);
+      Label(new Rect(row.x+4,row.y,140,row.height),string.IsNullOrEmpty(other.name)?"JUGADOR "+other.clientId:other.name,11,NexoUi.Text,TextAnchor.MiddleLeft);
+      LifeBar(new Rect(row.x+140,row.y+9,row.width-150,row.height-18),otherFraction,otherFraction,EnemyLife);
+     }
+     return;
+    }
+   }
    if(Time.unscaledTime>=nextCombatScan){
     nextCombatScan=Time.unscaledTime+.3f;
     foreach(var enemy in FindObjectsByType<EnemyCombatant>(FindObjectsSortMode.None)){

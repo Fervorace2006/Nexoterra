@@ -13,6 +13,11 @@ namespace Nexoterra.World
    public string kind,species; public ulong id,other;public Vector3 position,direction;public Quaternion rotation;
    public string name;public bool female,transformed,evading,targeted,golden;public float health,time0,time1,upper,eventTime;public int state0,state1; public string[] collection,goldenCollection;
   }
+  public readonly struct RivalHudInfo
+  {
+   public readonly ulong clientId;public readonly string name;public readonly bool female;public readonly float health;public readonly Vector3 position;
+   public RivalHudInfo(ulong clientId,string name,bool female,float health,Vector3 position){this.clientId=clientId;this.name=name;this.female=female;this.health=health;this.position=position;}
+  }
   const string NameKey="Nexoterra.PlayerName";
   public static string PlayerName{get{var n=PlayerPrefs.GetString(NameKey,"");return string.IsNullOrWhiteSpace(n)?"Lanzador":n;}set{var n=(value??"").Trim();if(n.Length>16)n=n.Substring(0,16);PlayerPrefs.SetString(NameKey,n);PlayerPrefs.Save();}}
   static string Clean(string n){n=(n??"").Trim();if(n.Length>16)n=n.Substring(0,16);return n.Length==0?"Lanzador":n;}
@@ -39,6 +44,7 @@ namespace Nexoterra.World
   public ulong LocalClientId=>network?network.LocalClientId:ulong.MaxValue;
   public bool TryGetRivalPosition(ulong id,out Vector3 position){if(peers.TryGetValue(id,out var peer)&&peer.proxy){position=peer.proxy.transform.position;return true;}position=default;return false;}
   public IEnumerable<KeyValuePair<ulong,Vector3>> RivalPositions(){foreach(var pair in peers)if(pair.Key!=LocalClientId&&pair.Value.proxy)yield return new KeyValuePair<ulong,Vector3>(pair.Key,pair.Value.proxy.transform.position);}
+  public void CopyRivalHudInfo(List<RivalHudInfo> output){if(output==null)return;output.Clear();if(!network||!network.IsListening)return;foreach(var pair in peers)if(pair.Key!=network.LocalClientId&&pair.Value.proxy)output.Add(new RivalHudInfo(pair.Key,pair.Value.name,pair.Value.female,pair.Value.health,pair.Value.proxy.transform.position));}
   public bool IsRivalEvading(ulong id)=>peers.TryGetValue(id,out var peer)&&peer.evading;
   void Awake(){Current=this;}
   System.Collections.IEnumerator Start(){
@@ -210,7 +216,7 @@ namespace Nexoterra.World
   void Update(){
    if(!registered||!network||!network.IsListening)return;
    var keyboard=UnityEngine.InputSystem.Keyboard.current;
-   if(!GameSession.Current&&(NexoInput.Pause||keyboard!=null&&keyboard.escapeKey.wasPressedThisFrame))LocalPaused=!LocalPaused;
+    if(!GameSession.Current&&(NexoInput.Pause||keyboard!=null&&keyboard.escapeKey.wasPressedThisFrame)){LocalPaused=!LocalPaused;NexoUi.ResetFocus();}
    SmoothRemotePlayers();
    if(!peers.ContainsKey(network.LocalClientId)&&Time.unscaledTime>=helloAt){helloAt=Time.unscaledTime+1;SendToServer(new Packet{kind="hello",name=PlayerName,collection=inventory.owned.Distinct().ToArray(),goldenCollection=GoldenSpecies()});}
    if(Time.unscaledTime>=sendAt){
@@ -258,11 +264,11 @@ namespace Nexoterra.World
    GUI.matrix=before;
   }
   void DrawPauseMenu(){
-   var before=GUI.matrix;NexoHud.Fill(new Rect(0,0,Screen.width,Screen.height),new Color(.005f,.02f,.03f,.78f));NexoHud.Scale();
+   var before=GUI.matrix;NexoHud.Fill(new Rect(0,0,Screen.width,Screen.height),new Color(.005f,.02f,.03f,.78f));NexoHud.Scale();NexoUi.BeginNav();
    var panel=new Rect(440,226,400,268);NexoUi.Panel(panel);NexoUi.Title(new Rect(panel.x+30,panel.y+22,panel.width-60,62),"PARTIDA EN PAUSA","La sala sigue activa para los demás jugadores.");
-   if(NexoHud.PrimaryButton(new Rect(panel.x+40,panel.y+112,panel.width-80,54),"REANUDAR")){LocalPaused=false;NexoUi.ResetFocus();}
+    if(NexoHud.PrimaryButton(new Rect(panel.x+40,panel.y+112,panel.width-80,54),"REANUDAR")||NexoUi.BackPressed){LocalPaused=false;NexoUi.ResetFocus();}
    if(NexoHud.Button(new Rect(panel.x+40,panel.y+180,panel.width-80,50),"SALIR AL MENÚ PRINCIPAL")){LocalPaused=false;if(MultiplayerRoom.Current)MultiplayerRoom.Current.Leave();FrontEndMenu.Load(FrontEndMenu.MenuScene);}
-   GUI.matrix=before;
+   NexoUi.EndNav();GUI.matrix=before;
   }
  }
 }

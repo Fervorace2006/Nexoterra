@@ -188,7 +188,7 @@ namespace Nexoterra.World
    // Right: actions, or one of its sub-pages.
    var right=new Rect(616,56,592,608);NexoUi.Panel(right);
    var content=new Rect(right.x+40,right.y+28,right.width-80,right.height-56);
-   if(graphics){if(GameplayOptions.DrawSettingsPage(content))graphics=false;NexoUi.EndNav();GUI.matrix=matrix;return;}
+   if(graphics){if(GameplayOptions.DrawSettingsPage(content)){graphics=false;NexoUi.ResetFocus();}NexoUi.EndNav();GUI.matrix=matrix;return;}
    float bw=content.width,bh=52,gap=12,y=content.y+86;
    if(ArenaSession.Current)
    {
@@ -206,7 +206,7 @@ namespace Nexoterra.World
    else
    {
     NexoUi.Title(new Rect(content.x,content.y,bw,70),started?"PAUSA":"NEXOTERRA",started?"El mundo se detiene mientras decides.":"Comienza o continúa tu historia.");
-    if(started){if(NexoHud.PrimaryButton(new Rect(content.x,y,bw,bh),"REANUDAR"))Resume();}
+    if(started){if(NexoHud.PrimaryButton(new Rect(content.x,y,bw,bh),"REANUDAR")||NexoUi.BackPressed)Resume();}
     else{GUI.enabled=HasSave;if(NexoHud.PrimaryButton(new Rect(content.x,y,bw,bh),"CONTINUAR"))LoadGame();GUI.enabled=true;}
     y+=bh+gap;
     if(!HasSave){if(NexoHud.Button(new Rect(content.x,y,bw,bh),"NUEVA PARTIDA")){if(started){confirmNew=true;NexoUi.ResetFocus();}else NewGame();}y+=bh+gap;}

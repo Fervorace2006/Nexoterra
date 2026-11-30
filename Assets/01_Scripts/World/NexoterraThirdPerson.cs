@@ -43,6 +43,7 @@ namespace Nexoterra.World
             {Cursor.lockState=CursorLockMode.Locked;Cursor.visible=false;}
             if(k!=null&&k.hKey.wasPressedThisFrame)help=!help;
             if(k!=null&&k.mKey.wasPressedThisFrame||NexoInput.Map)map=!map;
+            if(map&&NexoInput.Cancel)map=false;
             if(inventoryOpen)map=false;
             if(k!=null&&k.vKey.wasPressedThisFrame){bool chooseFemale=!female.activeSelf;female.SetActive(chooseFemale);male.SetActive(!chooseFemale);Notify(chooseFemale?"Personaje: Comando":"Personaje: Jugador");}
             if(k!=null&&k.homeKey.wasPressedThisFrame||transform.position.y < -6)Teleport(spawn);
@@ -73,17 +74,17 @@ namespace Nexoterra.World
                 }
                 if(k!=null&&k.eKey.wasPressedThisFrame)Collect();
                 if(k!=null&&k.fKey.wasPressedThisFrame){if(!CampaignLevel.Current||!CampaignLevel.Current.TryReturnElemental())Feed();}
-                if(NexoInput.Interact){bool returned=CampaignLevel.Current&&CampaignLevel.Current.TryReturnElemental();if(!returned){Collect();Feed();}}
+                if(NexoInput.Interact){var corruption=GetComponent<CorruptionCompanion>();bool collectedWater=corruption&&corruption.TryCollectWater();bool returned=!collectedWater&&CampaignLevel.Current&&CampaignLevel.Current.TryReturnElemental();if(!collectedWater&&!returned){Collect();Feed();}}
                 if((k!=null&&k.rKey.wasPressedThisFrame||NexoInput.Reload)&&animationDriver)animationDriver.Reload();
                 if((m!=null&&m.leftButton.wasPressedThisFrame&&!capturing)||NexoInput.Shoot)Shoot();
             }
             if(health&&!health.CanMove)input=Vector2.zero;
-            Vector3 movement=Quaternion.Euler(0,yaw,0)*Vector3.ClampMagnitude(new Vector3(input.x,0,input.y),1);
+            Vector3 movement=input.sqrMagnitude>.01f?Quaternion.Euler(0,yaw,0)*new Vector3(input.x,0,input.y).normalized:Vector3.zero;
             if(motor.isGrounded&&vertical<0)vertical=-2;
             // Jumping is disabled in Nexoterra (Space does nothing).
             // Snappy arc: lighter going up, heavier coming down (no floaty hang time).
             vertical+=Physics.gravity.y*(vertical>0?2.2f:2.9f)*Time.deltaTime;
-            float moveSpeed=(k!=null&&k.leftShiftKey.isPressed||NexoInput.Sprint?sprintSpeed:walkSpeed)*(abilities?abilities.MovementMultiplier:1);
+            float moveSpeed=sprintSpeed*(abilities?abilities.MovementMultiplier:1);
             if(abilities&&abilities.IsDodging){movement=abilities.DodgeDirection;moveSpeed=abilities.DodgeSpeed;}
             if(health&&!health.CanMove)movement=Vector3.zero;
             motor.Move((movement*moveSpeed+Vector3.up*vertical)*Time.deltaTime);
@@ -197,7 +198,7 @@ namespace Nexoterra.World
         void OnGUI()
         {
             if(GameSession.Blocked||inventory&&inventory.IsOpen)return;
-            if(label==null){label=new GUIStyle(GUI.skin.label){fontSize=15};label.normal.textColor=Color.white;title=new GUIStyle(label){fontSize=19,fontStyle=FontStyle.Bold};}
+            if(label==null){label=new GUIStyle(GUI.skin.label){fontSize=15,richText=true};label.normal.textColor=Color.white;title=new GUIStyle(label){fontSize=19,fontStyle=FontStyle.Bold};}
             GUI.color=Color.white;
             float cx=Screen.width*.5f,cy=Screen.height*.5f;
             GUI.DrawTexture(new Rect(cx-8,cy-1,5,2),Texture2D.whiteTexture);GUI.DrawTexture(new Rect(cx+3,cy-1,5,2),Texture2D.whiteTexture);
@@ -206,9 +207,18 @@ namespace Nexoterra.World
             {
                 GUI.Box(new Rect(18,18,560,112),GUIContent.none);
                 GUI.Label(new Rect(32,25,540,28),"NEXOTERRA / "+BiomeAt(transform.position),title);
-                GUI.Label(new Rect(32,54,540,24),"WASD · mover   Mayús · correr   Ratón · cámara",label);
-                GUI.Label(new Rect(32,78,540,24),"Clic der. · apuntar   Clic izq. · lanzar babosa   V · personaje",label);
-                GUI.Label(new Rect(32,101,540,24),"E · recoger   F · alimentar   Alt · mochila   B · gestos   T · visitar zona",label);
+                if(NexoInput.UsingGamepad)
+                {
+                    GUI.Label(new Rect(32,54,540,24),"Stick izquierdo · moverse y correr en cualquier dirección",label);
+                    GUI.Label(new Rect(32,78,540,24),NexoInput.ButtonName(NexoInput.Binding(NexoInput.Act.Shoot))+" lanzar · "+NexoInput.ButtonName(NexoInput.Binding(NexoInput.Act.Aim))+" apuntar · "+NexoInput.ButtonName(NexoInput.Binding(NexoInput.Act.Reload))+" recargar · "+NexoInput.ButtonName(NexoInput.Binding(NexoInput.Act.Dodge))+" voltereta",label);
+                    GUI.Label(new Rect(32,101,540,24),NexoInput.ButtonName(NexoInput.Binding(NexoInput.Act.Interact))+" recoger / alimentar · "+NexoInput.ButtonName(NexoInput.Binding(NexoInput.Act.Backpack))+" mochila · "+NexoInput.ButtonName(NexoInput.Binding(NexoInput.Act.Companion))+" compañera · Options menú",label);
+                }
+                else
+                {
+                    GUI.Label(new Rect(32,54,540,24),"WASD · moverse y correr   Ratón · cámara",label);
+                    GUI.Label(new Rect(32,78,540,24),"Clic der. · apuntar   Clic izq. · lanzar babosa   V · personaje",label);
+                    GUI.Label(new Rect(32,101,540,24),"E · recoger   F · alimentar   Alt · mochila   B · gestos   T · visitar zona",label);
+                }
             }
 
             if(Time.time<noticeUntil)GUI.Label(new Rect(cx-260,Screen.height-195,590,30),notice,label);

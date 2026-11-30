@@ -60,10 +60,8 @@ namespace Nexoterra.EditorTools
                 File.Delete(WindowsRequestPath);
                 try
                 {
-                    int houses = EmbedArenaHouses();
-                    int enemies = DisperseFinalEnemies();
                     var report = BuildWindows();
-                    File.WriteAllText(WindowsResultPath, "PASS " + WindowsOutputPath + " · " + report.summary.totalSize + " bytes · casas " + houses + " · enemigos " + enemies);
+                    File.WriteAllText(WindowsResultPath, "PASS " + WindowsOutputPath + " · " + report.summary.totalSize + " bytes · escenas conservadas");
                 }
                 catch (Exception exception)
                 {

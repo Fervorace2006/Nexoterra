@@ -72,7 +72,7 @@ namespace Nexoterra.World
    landRemaining=Mathf.Max(0,landRemaining-Time.deltaTime);
    var emotes=GetComponent<PlayerEmotes>();bool dancing=emotes&&emotes.IsDancing;
    if(dancing&&(speed>.15f||dead||roll||knockdown!=null||airborne||swimming||IsReloading||shootRemaining>0||GameSession.Blocked)){emotes.Cancel();dancing=false;}
-   string next=dead?"Death":knockdown!=null?knockdown:roll?(abilities.DodgeAxis>0?"RollForward":abilities.DodgeLeft?"RollLeft":"RollRight"):dancing?"Dance1":speed>.15f?(speed>3.4f?"Run":"Walk"):"Idle";
+   string next=dead?"Death":knockdown!=null?knockdown:roll?(abilities.DodgeAxis>0?"RollForward":abilities.DodgeLeft?"RollLeft":"RollRight"):dancing?"Dance1":speed>.15f?"Run":"Idle";
    // Jump clips play on a legs-only layer, so arms keep holding the pistol.
    int jumpLayer=current.GetLayerIndex("JumpLower");
    if(jumpLayer>=0){
