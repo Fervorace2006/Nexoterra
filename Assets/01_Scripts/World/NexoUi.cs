@@ -124,7 +124,7 @@ namespace Nexoterra.World
   {
    keyboardMode=true;if(lastCount<=0)return;if(focus<0){focus=FirstEnabled(direction.x>0||direction.y>0?1:-1);return;}
    if(focus>=lastNavRects.Count){Move(direction.x>0||direction.y>0?1:-1);return;}
-   Vector2 axis=new Vector2(direction.x,-direction.y),from=lastNavRects[focus].center;int best=-1;float bestScore=float.PositiveInfinity;
+   Vector2 axis=new Vector2(direction.x,direction.y),from=lastNavRects[focus].center;int best=-1;float bestScore=float.PositiveInfinity;
    for(int i=0;i<lastCount&&i<lastNavRects.Count;i++){if(i==focus||i>=lastNavEnabled.Count||!lastNavEnabled[i])continue;Vector2 delta=lastNavRects[i].center-from;float forward=Vector2.Dot(delta,axis);if(forward<=1f)continue;float side=Mathf.Abs(delta.x*axis.y-delta.y*axis.x);float score=forward+side*1.6f;if(score<bestScore){best=i;bestScore=score;}}
    if(best>=0)focus=best;else Move(direction.x>0||direction.y>0?1:-1);
   }

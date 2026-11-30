@@ -144,6 +144,9 @@ namespace Nexoterra.World
    if(packet.kind=="leave"){if(peers.TryGetValue(packet.id,out var old)&&old.proxy)Destroy(old.proxy);if(!IsServer)peers.Remove(packet.id);return;}
    if(packet.kind=="join"||packet.kind=="pose"){
     if(!peers.TryGetValue(packet.id,out var peer)){peer=new Peer();peers.Add(packet.id,peer);}
+    // Drop delayed poses from before a hit or respawn; those packets must not
+    // put a defeated proxy back into its standing animation.
+    if(packet.kind=="pose"&&(packet.eventTime<peer.lastPoseTime||peer.health<=0&&packet.health>0))return;
     if(packet.kind=="join"&&!string.IsNullOrEmpty(packet.name))peer.name=Clean(packet.name);
     peer.position=packet.position;peer.rotation=packet.rotation;peer.health=packet.health;
     if(packet.id==network.LocalClientId){health.ApplyArenaHealth(packet.health);return;}
@@ -159,7 +162,7 @@ namespace Nexoterra.World
      peer.lastPosePosition=packet.position;peer.lastPoseTime=packet.eventTime;peer.viewTime=packet.eventTime;
     }else{peer.velocity=Vector3.zero;peer.viewTime=(float)network.ServerTime.TimeAsFloat;}
     peer.viewTarget=packet.position;peer.viewRotation=packet.rotation;peer.lastView=now;
-    if(packet.kind=="pose"&&peer.animator){
+    if(packet.kind=="pose"&&peer.animator&&peer.health>0){
      if(peer.visualFemale!=packet.female){Destroy(peer.proxy);peer.proxy=null;peer.female=packet.female;peer.evading=packet.evading;CreateProxy(packet.id,peer);}
      // Change animation only when the remote state changes; otherwise let it play smoothly.
      if(packet.state0!=peer.shown0&&peer.animator.HasState(0,packet.state0)){peer.animator.CrossFade(packet.state0,.12f,0,packet.time0);peer.shown0=packet.state0;}
@@ -168,16 +171,28 @@ namespace Nexoterra.World
    }
    if(packet.kind=="shot"){if(!IsServer&&packet.id!=network.LocalClientId)Launch(packet,false);return;}
    if(packet.kind=="hit"){
-    if(peers.TryGetValue(packet.id,out var peer)){peer.health=packet.health;var effect=inventory.catalog.Find(packet.species);if(peer.proxy&&effect!=null&&packet.transformed){var controls=peer.proxy.GetComponent<EnemyControlEffects>();if(SlugCatalog.BaseSpecies(effect.id)!="Elemental_Tierra")controls.CancelStone();controls.Apply(effect.id,packet.direction);if(effect.Combat.burnDuration>0){var fire=ImportedSlugVfx.BurningCharacter(peer.proxy.transform);if(fire)Destroy(fire,effect.Combat.burnDuration);}}}
+    if(peers.TryGetValue(packet.id,out var peer)){
+     bool defeated=peer.health>0&&packet.health<=0;peer.health=packet.health;
+     if(defeated&&peer.proxy)SetProxyAnimation(peer,"Death");
+     var effect=string.IsNullOrEmpty(packet.species)?null:inventory.catalog.Find(packet.species);if(peer.proxy&&effect!=null&&packet.transformed){var controls=peer.proxy.GetComponent<EnemyControlEffects>();if(SlugCatalog.BaseSpecies(effect.id)!="Elemental_Tierra")controls.CancelStone();controls.Apply(effect.id,packet.direction);if(effect.Combat.burnDuration>0){var fire=ImportedSlugVfx.BurningCharacter(peer.proxy.transform);if(fire)Destroy(fire,effect.Combat.burnDuration);}}
+    }
     if(packet.id==network.LocalClientId){
-     var def=inventory.catalog.Find(packet.species);if(def!=null)health.ReceiveSlug(def,packet.transformed,packet.direction,packet.golden);
+     var def=string.IsNullOrEmpty(packet.species)?null:inventory.catalog.Find(packet.species);if(def!=null)health.ReceiveSlug(def,packet.transformed,packet.direction,packet.golden);
      health.ApplyArenaHealth(packet.health);
     }return;
    }
    if(packet.kind=="respawn"){
-    if(peers.TryGetValue(packet.id,out var peer)){peer.health=100;peer.position=peer.viewTarget=packet.position;peer.lastView=Time.unscaledTime;peer.velocity=Vector3.zero;peer.viewTime=(float)network.ServerTime.TimeAsFloat;if(peer.proxy){peer.proxy.transform.position=packet.position;peer.proxy.transform.rotation=packet.rotation;}}
+    if(peers.TryGetValue(packet.id,out var peer)){peer.health=100;peer.position=peer.viewTarget=packet.position;peer.lastView=Time.unscaledTime;peer.velocity=Vector3.zero;peer.lastPoseTime=(float)network.ServerTime.TimeAsFloat;peer.viewTime=peer.lastPoseTime;if(peer.proxy){peer.proxy.transform.position=packet.position;peer.proxy.transform.rotation=packet.rotation;SetProxyAnimation(peer,"Idle");}}
     if(packet.id==network.LocalClientId){health.Restore(health.maxHealth);var effects=player.GetComponent<EnemyControlEffects>();if(effects)effects.ResetEffects();player.Teleport(packet.position);}
    }
+  }
+  static void SetProxyAnimation(Peer peer,string state){
+   if(peer==null||!peer.animator)return;
+   int hash=Animator.StringToHash("Base Layer."+state);
+   if(!peer.animator.HasState(0,hash))hash=Animator.StringToHash(state);
+   if(!peer.animator.HasState(0,hash))return;
+   peer.animator.CrossFadeInFixedTime(hash,.08f,0,0);
+   peer.shown0=hash;peer.velocity=Vector3.zero;
   }
   void CreateProxy(ulong id,Peer peer){
    var root=new GameObject("Jugador "+id);root.transform.position=peer.position;root.transform.rotation=peer.rotation;

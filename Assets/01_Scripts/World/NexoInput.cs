@@ -97,10 +97,14 @@ namespace Nexoterra.World
   public static bool Companion=>MobileTouchControls.CompanionPressed||Pressed(Act.Companion);
   public static bool Corrupt=>Pressed(Act.Corrupt);
   public static bool Pause=>MobileTouchControls.PausePressed||Pad!=null&&Down(Pad.startButton);
-  public static bool Emotes=>Pad!=null&&Held(Pad.leftShoulder)&&Down(Pad.dpad.down);
+  public static bool EmotesPressed=>UsingGamepad&&Pad!=null&&!Held(Pad.leftShoulder)&&Down(Pad.dpad.down);
+  // Once the hold gesture starts, always report its release even if another input
+  // switches the active UI scheme or L1 is pressed while the D-pad is held.
+  public static bool EmotesReleased=>Pad!=null&&Pad.dpad.down.wasReleasedThisFrame;
+  public static bool GestureSelected=>Pad!=null&&Pad.rightStick.ReadValue().y>.58f;
   public static int Cycle=>Pad==null||Held(Pad.leftShoulder)&&Pad.dpad.ReadValue().sqrMagnitude>0?0:Down(Pad.rightShoulder)?1:Down(Pad.leftShoulder)?-1:0;
-  // D-pad picks slots: up=1, right=2, down=3, left=4 (only when L1 is not held).
-  public static int Slot{get{var p=Pad;if(p==null||Held(p.leftShoulder))return -1;if(Down(p.dpad.up))return 0;if(Down(p.dpad.right))return 1;if(Down(p.dpad.down))return 2;if(Down(p.dpad.left))return 3;return -1;}}
+  // D-pad up/right/left select slots 1/2/4; L1+down selects slot 3. Down alone is held for gestures.
+  public static int Slot{get{var p=Pad;if(p==null)return -1;if(Held(p.leftShoulder))return Down(p.dpad.down)?2:-1;if(Down(p.dpad.up))return 0;if(Down(p.dpad.right))return 1;if(Down(p.dpad.left))return 3;return -1;}}
   // Menu-style direction this frame (D-pad or left-stick flick).
   public static Vector2Int NavStep{get{var p=Pad;if(p==null)return Vector2Int.zero;int x=(Down(p.dpad.right)||Down(p.leftStick.right)?1:0)-(Down(p.dpad.left)||Down(p.leftStick.left)?1:0);int y=(Down(p.dpad.down)||Down(p.leftStick.down)?1:0)-(Down(p.dpad.up)||Down(p.leftStick.up)?1:0);return new Vector2Int(x,y);}}
   public static Vector2Int NavDirection{get{var p=Pad;if(p==null)return Vector2Int.zero;Vector2 d=p.dpad.ReadValue();if(d.sqrMagnitude<.25f){d=p.leftStick.ReadValue();if(d.sqrMagnitude<.36f)return Vector2Int.zero;}return Mathf.Abs(d.x)>Mathf.Abs(d.y)?new Vector2Int(d.x>0?1:-1,0):new Vector2Int(0,d.y>0?-1:1);}}
@@ -114,7 +118,7 @@ namespace Nexoterra.World
    {
     NexoHud.GamepadControlRow(left,y,"mover · siempre corre","L-STICK");
     NexoHud.GamepadControlRow(left,y+step,"voltereta",Binding(Act.Dodge));NexoHud.GamepadControlRow(left,y+step*2,"recoger / alimentar",Binding(Act.Interact));
-    NexoHud.GamepadComboRow(left,y+step*3,"gestos",GamepadButton.LeftShoulder,"↓");NexoHud.GamepadControlRow(left,y+step*4,"mapa",Binding(Act.Map));
+    NexoHud.GamepadGestureRow(left,y+step*3,"mantén ↓ · suelta para bailar");NexoHud.GamepadControlRow(left,y+step*4,"mapa",Binding(Act.Map));
     NexoHud.GamepadControlRow(left,y+step*5,"menú / convertir",GamepadButton.Start,Binding(Act.Corrupt));
     NexoHud.GamepadControlRow(right,y,"apuntar",Binding(Act.Aim));NexoHud.GamepadControlRow(right,y+step,"lanzar",Binding(Act.Shoot));
     NexoHud.GamepadControlRow(right,y+step*2,"recargar",Binding(Act.Reload));NexoHud.GamepadControlRow(right,y+step*3,"mochila",Binding(Act.Backpack));
@@ -159,11 +163,12 @@ namespace Nexoterra.World
    {
     float x=rect.x+(slot%2)*(half+16),yy=y+(slot/2)*row;slot++;
     NexoUi.Write(new Rect(x,yy,half*.5f,38),ActNames[i],14,NexoUi.Text);
-    string label=listening==i?"PULSA UN BOTÓN…":ButtonName(Binding((Act)i));
-    if(NexoUi.Button(new Rect(x+half*.5f,yy+2,half*.5f,36),label,listening==i)&&!wasListening&&listening<0){listening=i;listenFrame=Time.frameCount;}
+    var bindingRect=new Rect(x+half*.5f,yy+2,half*.5f,36);
+    if(listening==i){if(NexoUi.Button(bindingRect,"PULSA UN BOTÓN…",true)&&!wasListening&&listening<0){listening=i;listenFrame=Time.frameCount;}}
+    else{bool choose=NexoUi.Button(bindingRect,"");NexoHud.CenteredGamepadBinding(bindingRect,Binding((Act)i));if(choose&&!wasListening&&listening<0){listening=i;listenFrame=Time.frameCount;}}
    }
    y+=Mathf.Ceil(ActNames.Length/2f)*row+6;
-   NexoUi.WriteRich(new Rect(rect.x,y,rect.width,40),"Fijos: stick izq. mover y correr · stick der. cámara · L1/R1 cambiar babosa · cruceta ranura 1–4 · L1 + abajo gestos · Options pausa.\nEn la mochila: cruceta mueve, "+ButtonName(GamepadButton.South)+" coge/suelta, "+ButtonName(GamepadButton.East)+" cancela.",12,NexoUi.Muted);
+   NexoUi.WriteRich(new Rect(rect.x,y,rect.width,54),"Fijos: stick izq. mover/correr · stick der. cámara · L1/R1 babosa · cruceta ↑/→/← ranuras 1,2,4 · L1+↓ ranura 3 · Options pausa.\nMantén ↓, mueve R↑ y suelta para bailar. Mochila: cruceta mueve, "+ButtonName(GamepadButton.South)+" coge/suelta, "+ButtonName(GamepadButton.East)+" cancela.",12,NexoUi.Muted);
    if(wasListening||listening>=0)return false;
    float half2=(rect.width-16)/2;
    if(NexoUi.Button(new Rect(rect.x,rect.yMax-50,half2,50),"POR DEFECTO"))ResetBindings();

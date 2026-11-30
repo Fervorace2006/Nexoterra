@@ -128,19 +128,29 @@ namespace Nexoterra.World
   }
   public static void GamepadControlRow(float x,float y,string description,GamepadButton button)
   {
-   GamepadCap(x,y,button);Label(new Rect(x+40,y,190,26),description,13,NexoUi.Text,TextAnchor.MiddleLeft);
+   float after=GamepadCap(x,y,button);Label(new Rect(after+3,y,230-(after-x)-3,26),description,13,NexoUi.Text,TextAnchor.MiddleLeft);
   }
   public static void GamepadControlRow(float x,float y,string description,string control)
   {
-   GamepadTextCap(x,y,control);Label(new Rect(x+52,y,178,26),description,13,NexoUi.Text,TextAnchor.MiddleLeft);
+   float after=GamepadTextCap(x,y,control);Label(new Rect(after+3,y,230-(after-x)-3,26),description,13,NexoUi.Text,TextAnchor.MiddleLeft);
   }
   public static void GamepadControlRow(float x,float y,string description,GamepadButton first,GamepadButton second)
   {
-   float after=GamepadCap(x,y,first);GamepadCap(after+5,y,second);Label(new Rect(after+45,y,160,26),description,13,NexoUi.Text,TextAnchor.MiddleLeft);
+   float after=GamepadCap(x,y,first);after=GamepadCap(after+5,y,second);Label(new Rect(after+3,y,230-(after-x)-3,26),description,13,NexoUi.Text,TextAnchor.MiddleLeft);
   }
   public static void GamepadComboRow(float x,float y,string description,GamepadButton button,string direction)
   {
-   float after=GamepadCap(x,y,button);GamepadTextCap(after+5,y,direction);Label(new Rect(after+49,y,166,26),description,13,NexoUi.Text,TextAnchor.MiddleLeft);
+   float after=GamepadCap(x,y,button);after=GamepadTextCap(after+5,y,direction);Label(new Rect(after+3,y,230-(after-x)-3,26),description,13,NexoUi.Text,TextAnchor.MiddleLeft);
+  }
+  public static void GamepadGestureRow(float x,float y,string description)
+  {
+   float after=GamepadTextCap(x,y,"↓");after=GamepadTextCap(after+5,y,"R↑");Label(new Rect(after+3,y,230-(after-x)-3,26),description,13,NexoUi.Text,TextAnchor.MiddleLeft);
+  }
+  public static void CenteredGamepadBinding(Rect r,GamepadButton button)
+  {
+   string label=button switch{GamepadButton.South=>"×",GamepadButton.East=>"○",GamepadButton.West=>"□",GamepadButton.North=>"△",GamepadButton.LeftShoulder=>"L1",GamepadButton.RightShoulder=>"R1",GamepadButton.LeftTrigger=>"L2",GamepadButton.RightTrigger=>"R2",GamepadButton.LeftStick=>"L3",GamepadButton.RightStick=>"R3",GamepadButton.Select=>"CREATE",GamepadButton.Start=>"OPTIONS",_=>button.ToString().ToUpperInvariant()};
+   float width=label.Length>5?64:label.Length>4?56:label.Length>2?46:38;
+   GamepadCap(r.center.x-width*.5f,r.y+(r.height-26)*.5f,button);
   }
   static GUIStyle gamepadCapStyle;
   public static float GamepadCap(float x,float y,GamepadButton button)
@@ -157,7 +167,7 @@ namespace Nexoterra.World
     GamepadButton.South=>new Color(.25f,.68f,1f),GamepadButton.East=>new Color(1f,.35f,.65f),
     GamepadButton.West=>new Color(1f,.35f,.65f),GamepadButton.North=>new Color(.28f,.9f,.5f),_=>NexoUi.Teal
    };
-   float width=face?28:label.Length>4?54:38;var rect=new Rect(x,y+(26-(face?26:22))*.5f,width,face?26:22);
+   float width=face?28:label.Length>5?64:label.Length>4?56:38;var rect=new Rect(x,y+(26-(face?26:22))*.5f,width,face?26:22);
    if(Event.current.type==EventType.Repaint)
    {
     if(face)
@@ -176,10 +186,11 @@ namespace Nexoterra.World
    }
    return x+width+4;
   }
-  static void GamepadTextCap(float x,float y,string label)
+  static float GamepadTextCap(float x,float y,string label)
   {
-   var rect=new Rect(x,y+2,42,22);Fill(rect,new Color(.035f,.095f,.115f,.98f));Fill(new Rect(rect.x,rect.yMax-2,rect.width,2),NexoUi.Teal);
+   float width=Mathf.Clamp(12+label.Length*8,42,72);var rect=new Rect(x,y+2,width,22);Fill(rect,new Color(.035f,.095f,.115f,.98f));Fill(new Rect(rect.x,rect.yMax-2,rect.width,2),NexoUi.Teal);
    Label(rect,label,11,NexoUi.Text,TextAnchor.MiddleCenter);
+   return x+width+4;
   }
   static Texture2D vignette;static GUIStyle field;static TouchScreenKeyboard mobileKeyboard;static Rect mobileKeyboardRect;
   static bool padKeyboardOpen;static Rect padKeyboardField;static string padKeyboardText="";static int padKeyboardRow,padKeyboardColumn,padKeyboardFrame=-1,padKeyboardMax=64;static float padKeyboardRepeatAt;static Vector2Int padKeyboardRepeatDirection;
