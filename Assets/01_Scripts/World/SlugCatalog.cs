@@ -15,7 +15,24 @@ namespace Nexoterra.World
         public SlugCombatProfile combat;
         public bool combatConfigured;
         public bool usePrefabCombat=true;
-        public SlugCombatProfile Combat {get {var stats=usePrefabCombat&&normal?normal.GetComponent<SlugPrefabStats>():null;var profile=stats&&stats.combat!=null?stats.combat:combatConfigured&&combat!=null?combat:SlugCombatProfile.Default(id);if(id.StartsWith("Malvada_"))profile=profile.WithDamageMultiplier(1.05f);return IsElemental?profile.WithDamageMultiplier(1.1f):profile;/* elementals +10 % */}}
+        public float ImpactDamage(bool golden=false){return Combat.impactDamage*(golden?1.1f:1f);}
+        public SlugCombatProfile Combat
+        {
+            get
+            {
+                var stats=usePrefabCombat&&normal?normal.GetComponent<SlugPrefabStats>():null;
+                var configured=stats&&stats.combat!=null?stats.combat:combatConfigured&&combat!=null?combat:SlugCombatProfile.Default(id);
+                var profile=configured.WithDamageMultiplier(1f);
+                string species=SlugCatalog.BaseSpecies(id);
+                if(species.StartsWith("Elemental_"))profile.impactDamage=species=="Elemental_Energia"?35f:45f;
+                else
+                {
+                    profile.impactDamage=30f;
+                }
+                if(id.StartsWith("Malvada_"))profile.impactDamage+=5f;
+                return profile;
+            }
+        }
     }
 
     [CreateAssetMenu(menuName="Nexoterra/Catalogo de babosas")]

@@ -8,7 +8,7 @@ namespace Nexoterra.World
     [DefaultExecutionOrder(-1000)]
     public sealed class MobileTouchControls : MonoBehaviour
     {
-        enum Control { Ui, Move, Look, Shoot, Aim, Dodge, Interact, Companion, Map, Pause }
+        enum Control { Ui, Move, Look, SwipeDodge, Shoot, Aim, Dodge, Interact, Companion, Map, Pause }
 
         static MobileTouchControls current;
         readonly Dictionary<int, Control> fingers = new Dictionary<int, Control>();
@@ -16,21 +16,24 @@ namespace Nexoterra.World
         SlugInventory inventory;
         PlayerEmotes emotes;
         Vector2 moveOrigin, moveValue, lookDelta, uiPosition, uiDragDelta, uiTapPosition;
-        bool aimEnabled, shootPressed, dodgePressed, interactPressed, companionPressed, mapPressed, pausePressed;
+        bool aimEnabled, aimTogglePressed, shootPressed, dodgePressed, interactPressed, companionPressed, mapPressed, pausePressed;
+        int dodgeSide=1;
         bool uiPointerHeld, uiTapPending, uiTapConsumed;
         int uiTapFrame = -1;
 
         public static bool IsEnabled => Application.isMobilePlatform && current;
         public static Vector2 Move => IsEnabled ? current.moveValue : Vector2.zero;
         public static Vector2 LookDelta => IsEnabled ? current.lookDelta : Vector2.zero;
-        public static bool Aim => IsEnabled && current.aimEnabled;
+        public static bool Aim => IsEnabled && !NexoInput.UsingGamepad && current.aimEnabled;
+        public static bool AimTogglePressed => IsEnabled && current.aimTogglePressed;
         public static bool Sprint => IsEnabled && current.moveValue.sqrMagnitude > .01f;
         public static bool ShootPressed => IsEnabled && current.shootPressed;
-        public static bool DodgePressed => IsEnabled && current.dodgePressed;
-        public static bool InteractPressed => IsEnabled && current.interactPressed;
-        public static bool CompanionPressed => IsEnabled && current.companionPressed;
-        public static bool MapPressed => IsEnabled && current.mapPressed;
-        public static bool PausePressed => IsEnabled && current.pausePressed;
+        public static bool DodgePressed => IsEnabled && !NexoInput.UsingGamepad && current.dodgePressed;
+        public static int DodgeSide => IsEnabled ? current.dodgeSide : 1;
+        public static bool InteractPressed => IsEnabled && !NexoInput.UsingGamepad && current.interactPressed;
+        public static bool CompanionPressed => IsEnabled && !NexoInput.UsingGamepad && current.companionPressed;
+        public static bool MapPressed => IsEnabled && !NexoInput.UsingGamepad && current.mapPressed;
+        public static bool PausePressed => IsEnabled && !NexoInput.UsingGamepad && current.pausePressed;
         public static bool HasTouchActivity
         {
             get
@@ -90,7 +93,10 @@ namespace Nexoterra.World
             if (!IsEnabled) return;
             if (uiTapFrame != Time.frameCount) { uiTapPending = false; uiTapConsumed = false; }
             lookDelta = uiDragDelta = Vector2.zero;
+            aimTogglePressed=false;
             shootPressed = dodgePressed = interactPressed = companionPressed = mapPressed = pausePressed = false;
+            dodgeSide=1;
+            if(NexoInput.UsingGamepad)aimEnabled=false;
 
             var screen = Touchscreen.current;
             if (screen == null)
@@ -107,11 +113,12 @@ namespace Nexoterra.World
                 bool began = phase == UnityEngine.InputSystem.TouchPhase.Began;
                 if (began && !fingers.ContainsKey(id))
                 {
+                    NexoInput.NotifyTouchActivity();
                     var role = Classify(position);
                     fingers[id] = role;
                     if (role == Control.Move) moveOrigin = position;
                     if (role == Control.Ui) { uiPosition = position; uiPointerHeld = true; }
-                    if (role == Control.Aim) aimEnabled = !aimEnabled;
+                    if (role == Control.Aim) { aimEnabled = !aimEnabled; aimTogglePressed=true; }
                     if (role == Control.Shoot) shootPressed = true;
                     if (role == Control.Dodge) dodgePressed = true;
                     if (role == Control.Interact) interactPressed = true;
@@ -122,9 +129,17 @@ namespace Nexoterra.World
 
                 if (!fingers.TryGetValue(id, out var control)) continue;
                 if (control == Control.Move)
-                    moveValue = Vector2.ClampMagnitude((position - moveOrigin) / (76f * UiScale), 1f);
+                    moveValue = Vector2.ClampMagnitude((position - moveOrigin) / (76f * InputScale), 1f);
                 else if (control == Control.Look && phase != UnityEngine.InputSystem.TouchPhase.Ended && phase != UnityEngine.InputSystem.TouchPhase.Canceled)
                     lookDelta += touch.delta.ReadValue();
+                else if(control==Control.SwipeDodge&&(phase==UnityEngine.InputSystem.TouchPhase.Ended||phase==UnityEngine.InputSystem.TouchPhase.Canceled))
+                {
+                    if(phase==UnityEngine.InputSystem.TouchPhase.Ended)
+                    {
+                        Vector2 swipe=position-touch.startPosition.ReadValue();float threshold=64f*UiScale;
+                        if(Mathf.Abs(swipe.x)>=threshold&&Mathf.Abs(swipe.x)>Mathf.Abs(swipe.y)*1.25f){dodgePressed=true;dodgeSide=swipe.x>0?1:-1;}
+                    }
+                }
                 else if (control == Control.Ui)
                 {
                     uiPosition = position;
@@ -166,17 +181,20 @@ namespace Nexoterra.World
             var stick = new Vector2(safe.xMin + safe.width * .15f, safe.yMin + safe.height * .27f);
             if (!fingers.ContainsValue(Control.Move) && point.x < safe.xMin + safe.width * .38f && point.y < safe.yMin + safe.height * .52f && Vector2.Distance(point, stick) < safe.width * .24f)
                 return Control.Move;
+            if(point.x>=safe.xMin+safe.width*.38f&&point.x<=safe.xMin+safe.width*.64f&&point.y>=safe.yMin+safe.height*.22f&&point.y<=safe.yMin+safe.height*.82f)
+                return Control.SwipeDodge;
             if (point.x > safe.xMin + safe.width * .45f && point.y > safe.yMin + safe.height * .2f)
                 return Control.Look;
             return Control.Ui;
         }
 
         static float UiScale => Mathf.Clamp(Mathf.Min(Screen.safeArea.width / 1280f, Screen.safeArea.height / 720f), .72f, 1.3f);
+        static float InputScale => UiScale*GameplayOptions.MobileButtonScale;
 
         static Rect ButtonRect(Control action)
         {
             var safe = Screen.safeArea;
-            float s = UiScale, d = (action == Control.Map || action == Control.Pause ? 52f : action == Control.Shoot || action == Control.Dodge ? 76f : 68f) * s;
+            float s = InputScale, d = (action == Control.Map || action == Control.Pause ? 52f : action == Control.Shoot || action == Control.Dodge ? 76f : 68f) * s;
             Vector2 center = action switch
             {
                 Control.Shoot => new Vector2(safe.xMax - safe.width * .075f, safe.yMin + safe.height * .30f),
@@ -249,8 +267,9 @@ namespace Nexoterra.World
             var safe = Screen.safeArea;
             Vector2 stick = new Vector2(safe.xMin + safe.width * .15f, safe.yMin + safe.height * .27f);
             GUI.color = new Color(.75f, .94f, .98f, .55f);
-            GUI.Label(new Rect(stick.x - 85 * UiScale, Screen.height - stick.y - 91 * UiScale, 210 * UiScale, 18 * UiScale), "CAMINA · EMPUJA PARA CORRER", hintLabel);
-            GUI.Label(new Rect(safe.xMin + safe.width * .5f, Screen.height - safe.yMin - safe.height * .67f - 20 * UiScale, safe.width * .3f, 18 * UiScale), "DESLIZA PARA GIRAR LA CÁMARA", hintLabel);
+            GUI.Label(new Rect(stick.x - 85 * UiScale, Screen.height - stick.y - 91 * UiScale, 210 * UiScale, 18 * UiScale), "MOVER · SIEMPRE CORRE", hintLabel);
+            GUI.Label(new Rect(safe.xMin + safe.width * .37f, Screen.height - safe.yMin - safe.height * .67f - 20 * UiScale, safe.width * .27f, 18 * UiScale), "CENTRO: DESLIZA ← / → PARA ESQUIVAR", hintLabel);
+            GUI.Label(new Rect(safe.xMin + safe.width * .65f, Screen.height - safe.yMin - safe.height * .67f - 20 * UiScale, safe.width * .32f, 18 * UiScale), "DESLIZA DERECHA PARA GIRAR", hintLabel);
             GUI.color = previousColor;
             GUI.depth = previousDepth;
             GUI.matrix = previous;
@@ -259,19 +278,20 @@ namespace Nexoterra.World
         void DrawStick()
         {
             var safe = Screen.safeArea;
-            float size = 152f * UiScale;
+            float size = 152f * InputScale;
             Vector2 center = new Vector2(safe.xMin + safe.width * .15f, safe.yMin + safe.height * .27f);
             DrawDisc(center, size, new Color(.015f, .06f, .08f, .44f), new Color(.25f, .85f, .9f, .35f));
-            Vector2 thumb = center + moveValue * (47f * UiScale);
-            DrawDisc(thumb, 56f * UiScale, new Color(.08f, .24f, .28f, .68f), moveValue.sqrMagnitude > .01f ? Teal : new Color(.5f, .8f, .84f, .48f));
+            Vector2 thumb = center + moveValue * (47f * InputScale);
+            DrawDisc(thumb, 56f * InputScale, new Color(.08f, .24f, .28f, .68f), moveValue.sqrMagnitude > .01f ? Teal : new Color(.5f, .8f, .84f, .48f));
         }
 
         static void DrawDisc(Vector2 center, float size, Color fill, Color rim)
         {
             var rect = new Rect(center.x - size * .5f, Screen.height - center.y - size * .5f, size, size);
-            GUI.color = rim; GUI.DrawTexture(rect, Disc, ScaleMode.StretchToFill, true);
+            float opacity=GameplayOptions.MobileControlsOpacity;
+            GUI.color = new Color(rim.r,rim.g,rim.b,rim.a*opacity); GUI.DrawTexture(rect, Disc, ScaleMode.StretchToFill, true);
             float inset = size * .055f;
-            GUI.color = fill; GUI.DrawTexture(new Rect(rect.x + inset, rect.y + inset, rect.width - inset * 2, rect.height - inset * 2), Disc, ScaleMode.StretchToFill, true);
+            GUI.color = new Color(fill.r,fill.g,fill.b,fill.a*opacity); GUI.DrawTexture(new Rect(rect.x + inset, rect.y + inset, rect.width - inset * 2, rect.height - inset * 2), Disc, ScaleMode.StretchToFill, true);
         }
 
         void DrawButton(Control action, string title, bool active)
@@ -294,16 +314,16 @@ namespace Nexoterra.World
             var guiRect = new Rect(r.x, Screen.height - r.yMax, r.width, r.height);
             if (icon)
             {
-                float scale = UiScale;
+                float scale = InputScale;
                 float iconSize = Mathf.Min(guiRect.width * .52f, guiRect.height - 25f * scale);
-                GUI.color = Color.white;
+                GUI.color = new Color(1,1,1,GameplayOptions.MobileControlsOpacity);
                 GUI.DrawTexture(new Rect(center.x - iconSize * .5f, guiRect.y + 3f * scale, iconSize, iconSize), icon, ScaleMode.ScaleToFit, true);
                 buttonLabel.fontSize = Mathf.RoundToInt((action == Control.Map || action == Control.Pause ? 7.5f : 8.5f) * scale);
                 GUI.Label(new Rect(guiRect.x - 4f * scale, guiRect.yMax - 16f * scale, guiRect.width + 8f * scale, 13f * scale), title, buttonLabel);
                 return;
             }
             buttonLabel.fontSize = Mathf.RoundToInt((action == Control.Pause ? 25f : 10.5f) * UiScale);
-            GUI.color = Color.white;
+            GUI.color = new Color(1,1,1,GameplayOptions.MobileControlsOpacity);
             GUI.Label(new Rect(guiRect.x - guiRect.width * .2f, guiRect.y, guiRect.width * 1.4f, guiRect.height), title, buttonLabel);
         }
 

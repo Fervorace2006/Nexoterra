@@ -40,7 +40,7 @@ namespace Nexoterra.World
    {
     NexoHud.Backdrop(null);NexoHud.Scale();NexoUi.BeginNav();
     var panel=new Rect(344,48,592,624);NexoUi.Panel(panel);
-    if(GameplayOptions.DrawSettingsPage(new Rect(panel.x+40,panel.y+28,panel.width-80,panel.height-56))){settings=false;NexoUi.ResetFocus();}
+    if(GameplayOptions.DrawSettingsPage(new Rect(panel.x+40,panel.y+28,panel.width-80,panel.height-56),true)){settings=false;NexoUi.ResetFocus();}
     NexoUi.EndNav();
    }
    else if(multiplayer)

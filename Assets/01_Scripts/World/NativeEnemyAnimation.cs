@@ -15,6 +15,8 @@ namespace Nexoterra.World
   void Start()
   {
    ai=GetComponent<EnemyShooter>();health=GetComponent<EnemyCombatant>();motor=GetComponent<CharacterController>();
+   if(!animator)animator=GetComponentInChildren<Animator>(true);
+   if(animator)animator.applyRootMotion=false;
    if(animator&&animator.isHuman){hips=animator.GetBoneTransform(HumanBodyBones.Hips);spine=animator.GetBoneTransform(HumanBodyBones.Spine);}
    AttachWeapon();
   }
@@ -29,7 +31,7 @@ namespace Nexoterra.World
    {
     // Bosses and the minion roll away from an incoming player slug (reaction window ~0.25 s).
     if(Time.time>=nextThreatScan){nextThreatScan=Time.time+.1f;
-     foreach(var shot in FindObjectsByType<SlugProjectile>(FindObjectsSortMode.None)){
+      foreach(var shot in SlugProjectile.ActiveInFlight){
       if(!shot||shot.Hostile||shot.IsReturning)continue;var to=transform.position+Vector3.up-shot.transform.position;
       if(to.magnitude<7&&Vector3.Dot(shot.Direction,to.normalized)>.82f&&Random.value<.8f){
        var side=Vector3.Cross(Vector3.up,shot.Direction).normalized*(Random.value>.5f?1:-1);

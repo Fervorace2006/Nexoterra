@@ -18,8 +18,8 @@ namespace Nexoterra.World
   public float DodgeCooldown=>Mathf.Max(0,readyAt-Time.time);
   float dodgeRemaining,readyAt,boostUntil;PlayerHealth health;
   void Awake(){health=GetComponent<PlayerHealth>();}
-  // Energy elemental self-heal: up to 40 % of max health over 5 s, once every 60 s (healing slugs is unlimited).
-  public const float EnergySelfHeal=.4f,EnergyCooldown=60f,EnergyHealSeconds=5f;
+  // Energy elemental self-heal: up to 60 % of max health over 5 s, once every 30 s (healing slugs is unlimited).
+  public const float EnergySelfHeal=.6f,EnergyCooldown=30f,EnergyHealSeconds=5f;
   float energyReadyAt,energyHealLeft;
   public float EnergyCooldownLeft=>Mathf.Max(0,energyReadyAt-Time.time);
   void Update(){if(GameSession.Blocked)return;
@@ -46,10 +46,10 @@ namespace Nexoterra.World
   public void OnSlugLaunched(string id)
   {
    if(id=="Gon_Doc"){health.Heal(docHealing);GetComponent<NexoterraThirdPerson>().Notify("Curación recibida");}
-   if(id=="Elemental_Energia")
+   if(SlugCatalog.BaseSpecies(id)=="Elemental_Energia")
    {
     var who=GetComponent<NexoterraThirdPerson>();
-    if(Time.time>=energyReadyAt){energyHealLeft=health.maxHealth*EnergySelfHeal;energyReadyAt=Time.time+EnergyCooldown;who.Notify("Energía · curación gradual (+40 % de salud)");}
+    if(Time.time>=energyReadyAt){energyHealLeft=health.maxHealth*EnergySelfHeal;energyReadyAt=Time.time+EnergyCooldown;who.Notify("Energía · curación gradual (+60 % de salud)");}
     else who.Notify("Curación de Energía disponible en "+Mathf.CeilToInt(energyReadyAt-Time.time)+" s");
    }
    id=SlugCatalog.BaseSpecies(id);

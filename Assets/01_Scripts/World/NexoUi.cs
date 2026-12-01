@@ -334,7 +334,7 @@ namespace Nexoterra.World
   public static Texture2D Kit(string name){if(!kit.TryGetValue(name,out var t)||!t){t=Resources.Load<Texture2D>("Nexoterra/UI/Kit/"+name);kit[name]=t;}return t;}
   public static void DrawKit(Rect r,string name,float alpha=1){var t=Kit(name);if(!t||Event.current.type!=EventType.Repaint)return;var old=GUI.color;GUI.color=new Color(1,1,1,alpha);GUI.DrawTexture(r,t,ScaleMode.StretchToFill,true);GUI.color=old;}
   // Slug slot: painted canister (teal = occupied, steel = empty) with a round number socket below.
-  public static void SlugCanister(Rect r,SlugDefinition d,bool selected,int number,float alpha=1,string label=null)
+  public static void SlugCanister(Rect r,SlugDefinition d,bool selected,int number,float alpha=1,string label=null,bool golden=false)
   {
    float labelH=label!=null?18:0,socket=Mathf.Min(28,r.width*.42f);
    float h=Mathf.Min(r.height-labelH-socket*.55f,r.width*1.15f),w=h/1.15f;
@@ -342,9 +342,9 @@ namespace Nexoterra.World
    if(selected)Round(new Rect(tube.x-3,tube.y-3,tube.width+6,tube.height+6),new Color(1,.65f,.2f,.35f),10);
    DrawKit(tube,d!=null||selected?"Canister_Full":"Canister_Empty");
    var glass=new Rect(tube.x+tube.width*.14f,tube.y+tube.height*.2f,tube.width*.72f,tube.height*.6f);
-   if(d!=null)Portrait(glass,d.portrait,Accent(d),alpha);
+   if(d!=null)Portrait(glass,d.portrait,golden?new Color(1f,.67f,.12f):Accent(d),alpha,golden);
    else Write(glass,"+",20,new Color(.6f,.75f,.8f,.7f),TextAnchor.MiddleCenter,true);
-   if(d!=null&&d.IsElemental)Write(new Rect(glass.xMax-14,glass.y,14,14),"E",10,Accent(d),TextAnchor.MiddleCenter,true);
+   if(golden)Write(new Rect(glass.x+1,glass.y,16,14),"★",11,new Color(1f,.78f,.22f),TextAnchor.MiddleCenter,true);if(d!=null&&d.IsElemental)Write(new Rect(glass.xMax-14,glass.y,14,14),"E",10,Accent(d),TextAnchor.MiddleCenter,true);
    var sock=new Rect(r.center.x-socket/2,tube.yMax-socket*.45f,socket,socket);
    DrawKit(sock,selected?"Socket_Orange":"Socket_Grey");
    if(number>0)Write(sock,number.ToString(),Mathf.RoundToInt(socket*.42f),selected?new Color(.15f,.07f,0):Text,TextAnchor.MiddleCenter,true);
@@ -362,10 +362,10 @@ namespace Nexoterra.World
    if(id=="Arana")return new Color(.8f,.45f,1);
    return new Color(.83f,.7f,.42f);
   }
-  public static void Portrait(Rect r,Texture2D portrait,Color accent,float alpha=1)
+  public static void Portrait(Rect r,Texture2D portrait,Color accent,float alpha=1,bool golden=false)
   {
    if(!glow){glow=new Texture2D(64,64,TextureFormat.RGBA32,false);glow.wrapMode=TextureWrapMode.Clamp;for(int y=0;y<64;y++)for(int x=0;x<64;x++){float d=Vector2.Distance(new Vector2(x,y),new Vector2(31.5f,31.5f))/44;glow.SetPixel(x,y,new Color(1,1,1,Mathf.Pow(Mathf.Clamp01(1-d),2)*.45f));}glow.Apply();}
-   var old=GUI.color;GUI.color=accent;GUI.DrawTexture(r,glow);GUI.color=new Color(1,1,1,alpha);if(portrait)GUI.DrawTexture(r,portrait,ScaleMode.ScaleToFit,true);GUI.color=old;
+   var old=GUI.color;GUI.color=accent;GUI.DrawTexture(r,glow);GUI.color=golden?new Color(1f,.67f,.12f,alpha):new Color(1,1,1,alpha);if(portrait)GUI.DrawTexture(r,portrait,ScaleMode.ScaleToFit,true);GUI.color=old;
   }
   public static string Ability(SlugDefinition d)
   {

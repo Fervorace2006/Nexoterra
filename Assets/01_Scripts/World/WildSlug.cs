@@ -2,6 +2,21 @@ using System.Collections.Generic;
 using UnityEngine;
 namespace Nexoterra.World
 {
+    public static class SlugGoldVisual
+    {
+        static readonly Color GoldColor=new Color(1f,.67f,.12f,1f);
+        static readonly Color GoldEmission=new Color(.18f,.075f,.006f,1f);
+        public static void Apply(GameObject target)
+        {
+            if(!target)return;
+            foreach(var renderer in target.GetComponentsInChildren<Renderer>(true))
+            {
+                var block=new MaterialPropertyBlock();renderer.GetPropertyBlock(block);
+                block.SetColor("_Color",GoldColor);block.SetColor("_BaseColor",GoldColor);block.SetColor("_EmissionColor",GoldEmission);
+                renderer.SetPropertyBlock(block);
+            }
+        }
+    }
     public sealed class WildSlug : MonoBehaviour
     {
         public static readonly HashSet<WildSlug> Active=new HashSet<WildSlug>();
@@ -12,7 +27,7 @@ namespace Nexoterra.World
         Rect habitat;
         bool freeRoaming;
         public void SetHabitat(Rect bounds,bool roam){habitat=bounds;freeRoaming=roam;}
-        public void SetGolden(bool value){golden=value;if(!golden)return;foreach(var r in GetComponentsInChildren<Renderer>(true)){var block=new MaterialPropertyBlock();r.GetPropertyBlock(block);var gold=new Color(1f,.67f,.12f,1);block.SetColor("_Color",gold);block.SetColor("_BaseColor",gold);block.SetColor("_EmissionColor",new Color(.18f,.075f,.006f,1));r.SetPropertyBlock(block);}}
+        public void SetGolden(bool value){golden=value;if(golden)SlugGoldVisual.Apply(gameObject);}
         Vector3 home,target,hopStart,hopEnd,visualScale;
         float changeAt,pause,hopTime;
         Transform visual;

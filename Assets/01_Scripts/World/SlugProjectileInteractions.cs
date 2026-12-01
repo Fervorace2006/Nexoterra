@@ -7,6 +7,7 @@ namespace Nexoterra.World
     public sealed partial class SlugProjectile
     {
         static readonly HashSet<SlugProjectile> Flying=new HashSet<SlugProjectile>();
+        public static HashSet<SlugProjectile> ActiveInFlight=>Flying;
         readonly List<SlugProjectile> contacts=new List<SlugProjectile>();
         float stunRemaining;
         bool CanCorrupt=>definition!=null&&SlugCatalog.BaseSpecies(definition.id)=="Goon";

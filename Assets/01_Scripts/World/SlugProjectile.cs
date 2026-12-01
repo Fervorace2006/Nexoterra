@@ -95,7 +95,7 @@ namespace Nexoterra.World
                 if((enemy&&enemy.IsDead)||(arena&&ArenaSession.Current&&arena.clientId==ArenaSession.Current.LocalClientId)){HomingTarget=null;}
                 else if((anim&&anim.IsDodging)||(arena&&ArenaSession.Current&&ArenaSession.Current.IsRivalEvading(arena.clientId))){HomingTarget=null;homingLeft=0;return;}
             }
-            if(!HomingTarget&&Time.time>=nextAcquireAt){nextAcquireAt=Time.time+.08f;HomingTarget=AcquireNearMissTarget();}
+            if(!HomingTarget&&Time.time>=nextAcquireAt){nextAcquireAt=Time.time+.12f;HomingTarget=AcquireNearMissTarget();}
             if(!HomingTarget)return;
             var cc=HomingTarget.GetComponentInParent<CharacterController>();
             Vector3 aim=cc?cc.bounds.center+Vector3.up*.2f:HomingTarget.position+Vector3.up*1.1f;
@@ -108,14 +108,14 @@ namespace Nexoterra.World
         {
             float maxAhead=Mathf.Min(maxDistance-Travelled,speed*Mathf.Max(0,homingLeft)*1.6f),best=float.PositiveInfinity;Transform result=null;
             if(maxAhead<=0)return null;
-            foreach(var enemy in FindObjectsByType<EnemyCombatant>())
+            foreach(var enemy in EnemyCombatant.Active)
             {
                 if(!enemy||enemy.IsDead)continue;var anim=enemy.GetComponent<NativeEnemyAnimation>();if(anim&&anim.IsDodging)continue;
                 var cc=enemy.GetComponent<CharacterController>();Vector3 aim=cc?cc.bounds.center+Vector3.up*.2f:enemy.transform.position+Vector3.up*1.1f;
                 Consider(aim,enemy.transform,maxAhead,ref best,ref result);
             }
             if(ArenaSession.Current)
-            foreach(var arena in FindObjectsByType<ArenaTarget>())
+            foreach(var arena in ArenaTarget.Active)
             {
                 if(!arena||arena.clientId==ArenaSession.Current.LocalClientId||ArenaSession.Current.IsRivalEvading(arena.clientId))continue;
                 var cc=arena.GetComponentInParent<CharacterController>();Vector3 aim=cc?cc.bounds.center+Vector3.up*.2f:arena.transform.position+Vector3.up;
@@ -166,7 +166,7 @@ namespace Nexoterra.World
         // The launch sound plays only once the slug has actually changed to its T form.
         void TransformSound()
         {
-            string clip=definition!=null&&definition.id.StartsWith("Malvada_")?"slug_launch_malvada":"slug_launch";
+            string species=definition==null?"":SlugCatalog.BaseSpecies(definition.id);string clip=species.StartsWith("Elemental_")?"elemental_transform":definition!=null&&definition.id.StartsWith("Malvada_")?"slug_launch_malvada":"slug_launch";
             // Enemy slugs and other players' slugs (multiplayer) sound in 3D from the slug; ours is 2D.
             bool remote=arenaShot&&Unity.Netcode.NetworkManager.Singleton&&Unity.Netcode.NetworkManager.Singleton.IsListening&&arenaOwner!=Unity.Netcode.NetworkManager.Singleton.LocalClientId;
             if(hostile||remote)NexoAudio.PlayAt(clip,transform.position,.95f);else NexoAudio.Play(clip,.9f,.04f);

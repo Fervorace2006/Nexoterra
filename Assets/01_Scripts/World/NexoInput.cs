@@ -5,16 +5,16 @@ using UnityEngine.InputSystem.Controls;
 namespace Nexoterra.World
 {
  // PS5 (DualSense) / any gamepad layer, combined with keyboard and mouse by the callers.
- // Fixed: left stick move, right stick camera, L1/R1 cycle slugs, D-pad slot 1–4, L1+down emotes, Options pause.
+ // Fixed: left stick move, right stick camera, L1/R1 cycle slugs, D-pad left corrupts, D-pad and shoulder combos select slots, Options pauses.
  // Remappable (saved in PlayerPrefs): see Act. Defaults: R2 shoot, L2 aim, Square reload, Cross collect/feed,
- // Circle (+ stick sideways) roll, Triangle backpack, R3 companion, L3 sprint.
+ // Circle (+ stick sideways) roll, Triangle backpack, R3 companion, D-pad left converts with dark water.
  public static class NexoInput
  {
   public enum Act{Shoot,Aim,Reload,Interact,Dodge,Backpack,Map,Companion,Corrupt}
   public static readonly string[] ActNames={"Lanzar","Apuntar","Recargar","Recoger / alimentar","Voltereta","Mochila","Mapa","Compañera","Transformar en malvada"};
-  static readonly GamepadButton[] Defaults={GamepadButton.RightTrigger,GamepadButton.LeftTrigger,GamepadButton.West,GamepadButton.South,GamepadButton.East,GamepadButton.North,GamepadButton.Select,GamepadButton.RightStick,GamepadButton.LeftStick};
-  // Buttons that can be assigned (sticks' directions, D-pad and Options stay fixed).
-  public static readonly GamepadButton[] Assignable={GamepadButton.South,GamepadButton.East,GamepadButton.West,GamepadButton.North,GamepadButton.LeftShoulder,GamepadButton.RightShoulder,GamepadButton.LeftTrigger,GamepadButton.RightTrigger,GamepadButton.LeftStick,GamepadButton.RightStick,GamepadButton.Select};
+  static readonly GamepadButton[] Defaults={GamepadButton.RightTrigger,GamepadButton.LeftTrigger,GamepadButton.West,GamepadButton.South,GamepadButton.East,GamepadButton.North,GamepadButton.Select,GamepadButton.RightStick,GamepadButton.DpadLeft};
+  // Buttons that can be assigned; D-pad left is reserved for the corruption action.
+  public static readonly GamepadButton[] Assignable={GamepadButton.South,GamepadButton.East,GamepadButton.West,GamepadButton.North,GamepadButton.LeftShoulder,GamepadButton.RightShoulder,GamepadButton.LeftTrigger,GamepadButton.RightTrigger,GamepadButton.LeftStick,GamepadButton.RightStick,GamepadButton.Select,GamepadButton.DpadLeft};
   static GamepadButton[] binds;
   static bool gamepadScheme,schemeInitialized;
   static NexoInput(){InputSystem.onDeviceChange+=OnDeviceChange;InputSystem.onAfterUpdate+=RefreshScheme;}
@@ -28,11 +28,11 @@ namespace Nexoterra.World
    binds[i]=b;PlayerPrefs.SetInt(Key(a),(int)b);PlayerPrefs.Save();
   }
   public static void ResetBindings(){binds=(GamepadButton[])Defaults.Clone();for(int i=0;i<binds.Length;i++)PlayerPrefs.DeleteKey(Key((Act)i));PlayerPrefs.Save();}
-  static void Load(){if(binds!=null)return;binds=new GamepadButton[Defaults.Length];for(int i=0;i<binds.Length;i++)binds[i]=(GamepadButton)PlayerPrefs.GetInt(Key((Act)i),(int)Defaults[i]);}
+  static void Load(){if(binds!=null)return;binds=new GamepadButton[Defaults.Length];for(int i=0;i<binds.Length;i++)binds[i]=(GamepadButton)PlayerPrefs.GetInt(Key((Act)i),(int)Defaults[i]);if(PlayerPrefs.HasKey(Key(Act.Corrupt))&&binds[(int)Act.Corrupt]==GamepadButton.LeftStick){binds[(int)Act.Corrupt]=GamepadButton.DpadLeft;PlayerPrefs.SetInt(Key(Act.Corrupt),(int)GamepadButton.DpadLeft);PlayerPrefs.Save();}}
   public static string ButtonName(GamepadButton b)=>b switch{
    GamepadButton.South=>"<color=#56B9FF>×</color>",GamepadButton.East=>"<color=#F26FA8>○</color>",GamepadButton.West=>"<color=#F26FA8>□</color>",GamepadButton.North=>"<color=#53E38A>△</color>",
    GamepadButton.LeftShoulder=>"L1",GamepadButton.RightShoulder=>"R1",GamepadButton.LeftTrigger=>"L2",GamepadButton.RightTrigger=>"R2",
-   GamepadButton.LeftStick=>"L3",GamepadButton.RightStick=>"R3",GamepadButton.Select=>"Create",GamepadButton.Start=>"Options",_=>b.ToString()};
+   GamepadButton.LeftStick=>"L3",GamepadButton.RightStick=>"R3",GamepadButton.Select=>"Create",GamepadButton.Start=>"Options",GamepadButton.DpadLeft=>"←",_=>b.ToString()};
   static ButtonControl Ctl(Act a){var p=Pad;return p==null?null:p[Binding(a)];}
   public static bool Pressed(Act a){var c=Ctl(a);return c!=null&&c.wasPressedThisFrame;}
   public static bool HeldAct(Act a){var c=Ctl(a);return c!=null&&c.isPressed;}
@@ -49,6 +49,7 @@ namespace Nexoterra.World
    }
   }
   public static bool UsingGamepad=>Pad!=null&&gamepadScheme;
+  public static void NotifyTouchActivity(){gamepadScheme=false;schemeInitialized=true;}
   public static bool UsingTouch=>MobileTouchControls.IsEnabled&&!UsingGamepad;
   public static string ActiveDeviceLabel
   {
@@ -97,14 +98,14 @@ namespace Nexoterra.World
   public static bool Companion=>MobileTouchControls.CompanionPressed||Pressed(Act.Companion);
   public static bool Corrupt=>Pressed(Act.Corrupt);
   public static bool Pause=>MobileTouchControls.PausePressed||Pad!=null&&Down(Pad.startButton);
-  public static bool EmotesPressed=>UsingGamepad&&Pad!=null&&!Held(Pad.leftShoulder)&&Down(Pad.dpad.down);
+  public static bool EmotesPressed=>UsingGamepad&&Pad!=null&&!Held(Pad.leftShoulder)&&!Held(Pad.rightShoulder)&&Down(Pad.dpad.down);
   // Once the hold gesture starts, always report its release even if another input
   // switches the active UI scheme or L1 is pressed while the D-pad is held.
   public static bool EmotesReleased=>Pad!=null&&Pad.dpad.down.wasReleasedThisFrame;
   public static bool GestureSelected=>Pad!=null&&Pad.rightStick.ReadValue().y>.58f;
-  public static int Cycle=>Pad==null||Held(Pad.leftShoulder)&&Pad.dpad.ReadValue().sqrMagnitude>0?0:Down(Pad.rightShoulder)?1:Down(Pad.leftShoulder)?-1:0;
-  // D-pad up/right/left select slots 1/2/4; L1+down selects slot 3. Down alone is held for gestures.
-  public static int Slot{get{var p=Pad;if(p==null)return -1;if(Held(p.leftShoulder))return Down(p.dpad.down)?2:-1;if(Down(p.dpad.up))return 0;if(Down(p.dpad.right))return 1;if(Down(p.dpad.left))return 3;return -1;}}
+  public static int Cycle=>Pad==null||Held(Pad.leftShoulder)&&Pad.dpad.ReadValue().sqrMagnitude>0||Held(Pad.rightShoulder)&&Down(Pad.dpad.down)?0:Down(Pad.rightShoulder)?1:Down(Pad.leftShoulder)?-1:0;
+  // D-pad up/right select slots 1/2; L1+down and R1+down select slots 3/4. D-pad left converts; down alone is held for gestures.
+  public static int Slot{get{var p=Pad;if(p==null)return -1;if(Held(p.leftShoulder))return Down(p.dpad.down)?2:-1;if(Held(p.rightShoulder))return Down(p.dpad.down)?3:-1;if(Down(p.dpad.up))return 0;if(Down(p.dpad.right))return 1;return -1;}}
   // Menu-style direction this frame (D-pad or left-stick flick).
   public static Vector2Int NavStep{get{var p=Pad;if(p==null)return Vector2Int.zero;int x=(Down(p.dpad.right)||Down(p.leftStick.right)?1:0)-(Down(p.dpad.left)||Down(p.leftStick.left)?1:0);int y=(Down(p.dpad.down)||Down(p.leftStick.down)?1:0)-(Down(p.dpad.up)||Down(p.leftStick.up)?1:0);return new Vector2Int(x,y);}}
   public static Vector2Int NavDirection{get{var p=Pad;if(p==null)return Vector2Int.zero;Vector2 d=p.dpad.ReadValue();if(d.sqrMagnitude<.25f){d=p.leftStick.ReadValue();if(d.sqrMagnitude<.36f)return Vector2Int.zero;}return Mathf.Abs(d.x)>Mathf.Abs(d.y)?new Vector2Int(d.x>0?1:-1,0):new Vector2Int(0,d.y>0?-1:1);}}
@@ -168,7 +169,7 @@ namespace Nexoterra.World
     else{bool choose=NexoUi.Button(bindingRect,"");NexoHud.CenteredGamepadBinding(bindingRect,Binding((Act)i));if(choose&&!wasListening&&listening<0){listening=i;listenFrame=Time.frameCount;}}
    }
    y+=Mathf.Ceil(ActNames.Length/2f)*row+6;
-   NexoUi.WriteRich(new Rect(rect.x,y,rect.width,54),"Fijos: stick izq. mover/correr · stick der. cámara · L1/R1 babosa · cruceta ↑/→/← ranuras 1,2,4 · L1+↓ ranura 3 · Options pausa.\nMantén ↓, mueve R↑ y suelta para bailar. Mochila: cruceta mueve, "+ButtonName(GamepadButton.South)+" coge/suelta, "+ButtonName(GamepadButton.East)+" cancela.",12,NexoUi.Muted);
+   NexoUi.WriteRich(new Rect(rect.x,y,rect.width,54),"Fijos: stick izq. mover/correr · stick der. cámara · L1/R1 babosa · ↑/→ ranuras 1/2 · L1+↓ ranura 3 · R1+↓ ranura 4 · ← transforma · Options pausa.\nMantén ↓, mueve R↑ y suelta para bailar. Mochila: cruceta mueve, "+ButtonName(GamepadButton.South)+" coge/suelta, "+ButtonName(GamepadButton.East)+" cancela.",12,NexoUi.Muted);
    if(wasListening||listening>=0)return false;
    float half2=(rect.width-16)/2;
    if(NexoUi.Button(new Rect(rect.x,rect.yMax-50,half2,50),"POR DEFECTO"))ResetBindings();

@@ -188,13 +188,13 @@ namespace Nexoterra.World
    // Right: actions, or one of its sub-pages.
    var right=new Rect(616,56,592,608);NexoUi.Panel(right);
    var content=new Rect(right.x+40,right.y+28,right.width-80,right.height-56);
-   if(graphics){if(GameplayOptions.DrawSettingsPage(content)){graphics=false;NexoUi.ResetFocus();}NexoUi.EndNav();GUI.matrix=matrix;return;}
+   if(graphics){if(GameplayOptions.DrawSettingsPage(content,false)){graphics=false;NexoUi.ResetFocus();}NexoUi.EndNav();GUI.matrix=matrix;return;}
    float bw=content.width,bh=52,gap=12,y=content.y+86;
    if(ArenaSession.Current)
    {
     NexoUi.Title(new Rect(content.x,content.y,bw,70),"PARTIDA EN LÍNEA","La sala sigue activa mientras ves este menú.");
     if(NexoHud.PrimaryButton(new Rect(content.x,y,bw,bh),"REANUDAR"))Resume();y+=bh+gap;
-    if(NexoHud.Button(new Rect(content.x,y,bw,bh),"CALIDAD GRÁFICA")){graphics=true;NexoUi.ResetFocus();}y+=bh+gap;
+    if(NexoHud.Button(new Rect(content.x,y,bw,bh),"AJUSTES")){graphics=true;NexoUi.ResetFocus();}y+=bh+gap;
     if(NexoHud.Button(new Rect(content.x,y,bw,bh),"SALIR AL MENÚ PRINCIPAL")){Resume();if(MultiplayerRoom.Current)MultiplayerRoom.Current.Leave();else FrontEndMenu.Load(FrontEndMenu.MenuScene);}
    }
    else if(confirmNew)
@@ -213,7 +213,7 @@ namespace Nexoterra.World
     float half=(bw-gap)/2;
     GUI.enabled=started;if(NexoHud.Button(new Rect(content.x,y,half,bh),"GUARDAR"))SaveGame();GUI.enabled=true;
     GUI.enabled=HasSave;if(NexoHud.Button(new Rect(content.x+half+gap,y,half,bh),"CARGAR"))LoadGame();GUI.enabled=true;y+=bh+gap;
-    if(NexoHud.Button(new Rect(content.x,y,bw,bh),"CALIDAD GRÁFICA")){graphics=true;NexoUi.ResetFocus();}y+=bh+gap;
+    if(NexoHud.Button(new Rect(content.x,y,bw,bh),"AJUSTES")){graphics=true;NexoUi.ResetFocus();}y+=bh+gap;
     if(NexoHud.Button(new Rect(content.x,y,bw,bh),"MENÚ PRINCIPAL")){if(MultiplayerRoom.Current){MultiplayerRoom.Current.Leave();NexoUi.EndNav();GUI.matrix=matrix;return;}FrontEndMenu.Load(FrontEndMenu.MenuScene);}
    }
    // Status line pinned to the bottom of the action panel.

@@ -32,6 +32,7 @@ namespace Nexoterra.World
         public int darkWater;
         public int Count=>owned.Count;
         readonly Dictionary<string,SlugProjectile> travelling=new Dictionary<string,SlugProjectile>();
+        readonly RaycastHit[] targetHits=new RaycastHit[32];
         public bool IsBusy(string species)=>travelling.Values.Any(s=>s&&s.Species==species)||(GetComponent<CorruptionCompanion>()&&GetComponent<CorruptionCompanion>().IsLoose(species));
         public SlugProjectile Travelling(string species)=>travelling.Values.FirstOrDefault(s=>s&&s.Species==species);
         public void ChangeTravellingSpecies(string previous,string next,SlugProjectile slug)
@@ -106,12 +107,20 @@ namespace Nexoterra.World
         {
             var cam=Camera.main;if(!cam)return null;
             var ray=cam.ViewportPointToRay(new Vector3(.5f,.5f));
-            var hits=Physics.SphereCastAll(ray,.6f,60,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);Array.Sort(hits,(a,b)=>a.distance.CompareTo(b.distance));
-            foreach(var hit in hits)
-            {var e=hit.collider.GetComponentInParent<EnemyCombatant>();if(e&&!e.IsDead)return e.transform;var arena=hit.collider.GetComponentInParent<ArenaTarget>();if(arena&&ArenaSession.Current&&arena.clientId!=ArenaSession.Current.LocalClientId)return arena.transform;if(!hit.collider.isTrigger&&hit.collider.gameObject.layer!=2)return null;}
-            return null;
+            int count=Physics.SphereCastNonAlloc(ray,.6f,targetHits,60,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            Transform nearest=null;float targetDistance=float.PositiveInfinity,blockDistance=float.PositiveInfinity;
+            for(int i=0;i<count;i++)
+            {
+                var hit=targetHits[i];var collider=hit.collider;if(!collider||collider.transform==transform||collider.transform.IsChildOf(transform))continue;
+                var enemy=collider.GetComponentInParent<EnemyCombatant>();
+                if(enemy&&!enemy.IsDead){if(hit.distance<targetDistance){nearest=enemy.transform;targetDistance=hit.distance;}continue;}
+                var arena=collider.GetComponentInParent<ArenaTarget>();
+                if(arena&&ArenaSession.Current&&arena.clientId!=ArenaSession.Current.LocalClientId){if(hit.distance<targetDistance){nearest=arena.transform;targetDistance=hit.distance;}continue;}
+                if(hit.distance<blockDistance)blockDistance=hit.distance;
+            }
+            return targetDistance<=blockDistance+.2f?nearest:null;
         }
-        public SlugProjectile Fire(Transform muzzle,Vector3 direction)
+        public SlugProjectile Fire(Transform muzzle,Vector3 direction,Transform homingTarget=null)
         {
             if(GameSession.Blocked||IsOpen||!muzzle)return null;
             var definition=SelectedDefinition();
@@ -121,7 +130,7 @@ namespace Nexoterra.World
             var go=new GameObject("Disparo · "+definition.id);go.layer=2;go.transform.position=muzzle.position;
             var shot=go.AddComponent<SlugProjectile>();shot.speed=projectileSpeed;shot.transformDistance=transformationDistance;shot.docHealingRadius=docHealingRadius;
             if(definition.id.StartsWith("Malvada_")){var health=GetComponent<PlayerHealth>();if(health)health.CorruptionCost();}
-            travelling[definition.id]=shot;shot.Launch(definition,direction,this);int ownedIndex=equipped[selected];shot.SetGolden(ownedIndex>=0&&ownedIndex<goldenOwned.Count&&goldenOwned[ownedIndex]);shot.HomingTarget=TargetUnderCrosshair();if(ArenaSession.Current)ArenaSession.Current.SubmitShot(definition,muzzle.position,direction,shot);var abilities=GetComponent<PlayerAbilities>();if(abilities)abilities.OnSlugLaunched(definition.id);return shot;
+            travelling[definition.id]=shot;shot.Launch(definition,direction,this);int ownedIndex=equipped[selected];shot.SetGolden(ownedIndex>=0&&ownedIndex<goldenOwned.Count&&goldenOwned[ownedIndex]);shot.HomingTarget=homingTarget?homingTarget:TargetUnderCrosshair();if(ArenaSession.Current)ArenaSession.Current.SubmitShot(definition,muzzle.position,direction,shot);var abilities=GetComponent<PlayerAbilities>();if(abilities)abilities.OnSlugLaunched(definition.id);return shot;
         }
         public void Save()
         {
@@ -163,11 +172,12 @@ namespace Nexoterra.World
             small=new GUIStyle(text){fontSize=12};heading=new GUIStyle(text){fontSize=26,fontStyle=FontStyle.Bold};
             center=new GUIStyle(small){alignment=TextAnchor.MiddleCenter,wordWrap=true};
         }
-        void Slot(Rect r,SlugDefinition definition,bool active,string badge,string name)
+        bool IsGoldenOwned(int index)=>index>=0&&index<goldenOwned.Count&&goldenOwned[index];
+        void Slot(Rect r,SlugDefinition definition,bool active,string badge,string name,bool golden=false)
         {
             bool busy=definition!=null&&IsBusy(definition.id);int.TryParse(badge,out int number);
             var w=Mathf.Min(r.width,(r.height-20)*.62f);var canister=new Rect(r.center.x-w/2,r.y,w,r.height);
-            NexoUi.SlugCanister(canister,definition,active,number,busy?.45f:1,name);
+            NexoUi.SlugCanister(canister,definition,active,number,busy?.45f:1,name,golden);
             if(busy)DrawReturnRing(r,definition.id);
         }
         void DrawReturnRing(Rect r,string species)
@@ -202,7 +212,7 @@ namespace Nexoterra.World
                 int index=equipped[i];var def=index>=0&&index<owned.Count?catalog.Find(owned[index]):null;
                 var r=new Rect(inner.x+4+i*70,inner.y+4,64,inner.height-8);
                 bool active=i==selected;bool busy=def!=null&&IsBusy(def.id);
-                NexoUi.SlugCanister(r,def,active,i+1,busy?.4f:1);
+                NexoUi.SlugCanister(r,def,active,i+1,busy?.4f:1,null,IsGoldenOwned(index));
                 if(busy)DrawReturnRing(r,def.id);
                 if((MobileTouchControls.IsEnabled||Cursor.lockState!=CursorLockMode.Locked)&&(MobileTouchControls.TryConsumeTap(r)||GUI.Button(r,GUIContent.none,GUIStyle.none)))selected=i;
             }
@@ -268,7 +278,7 @@ namespace Nexoterra.World
             for(int k=0;k<visible.Count;k++)
             {
                 int i=visible[k];var d=catalog.Find(owned[i]);int slot=Array.IndexOf(equipped,i);var r=new Rect(k%5*112,k/5*144,104,132);
-                Slot(r,d,slot==selected&&slot>=0,slot>=0?(slot+1).ToString():"·",d?.displayName??"No disponible");
+                Slot(r,d,slot==selected&&slot>=0,slot>=0?(slot+1).ToString():"·",d?.displayName??"No disponible",IsGoldenOwned(i));
                 if(r.Contains(Event.current.mousePosition))previewIndex=i;
                 var e=Event.current;
                 if(d!=null&&MobileTouchControls.TryConsumeTap(r)){previewIndex=i;if(slot>=0)selected=slot;else Equip(i,selected);}
@@ -280,7 +290,7 @@ namespace Nexoterra.World
             var focus=previewIndex>=0&&previewIndex<owned.Count?catalog.Find(owned[previewIndex]):SelectedDefinition();
             var accent=NexoUi.Accent(focus);NexoUi.Card(new Rect(798,128,288,350),accent);
             NexoHud.Label(new Rect(814,140,256,24),focus?.IsElemental==true?"ELEMENTAL · ÚNICA":focus?.unique==true?"CRIATURA · ÚNICA":"FICHA DE CRIATURA",12,accent,TextAnchor.MiddleCenter);
-            NexoUi.Portrait(new Rect(838,168,208,172),focus?.portrait,accent);
+            int focusIndex=previewIndex>=0&&previewIndex<owned.Count?previewIndex:equipped[selected];bool focusGolden=IsGoldenOwned(focusIndex);NexoUi.Portrait(new Rect(838,168,208,172),focus?.portrait,focusGolden?new Color(1f,.67f,.12f):accent,1,focusGolden);
             NexoHud.Label(new Rect(814,340,256,29),focus?.displayName??"Tu próxima compañera",21,NexoUi.Text,TextAnchor.MiddleCenter);
             NexoHud.Label(new Rect(820,379,246,78),NexoUi.Ability(focus),14,NexoUi.Muted,TextAnchor.UpperCenter);
             NexoHud.Label(new Rect(194,490,560,38),"Arrastra una babosa a la barra de equipo, o púlsala para ponerla en el espacio "+(selected+1)+".",14,NexoUi.Text);
@@ -338,7 +348,7 @@ namespace Nexoterra.World
             padHeld=-1;padHeldSlot=-1;
         }
         void PadCursor(Rect r){if(!padActive||NexoInput.Pad==null)return;NexoHud.Brackets(new Rect(r.x-4,r.y-4,r.width+8,r.height+8),padHeld>=0?NexoUi.Amber:NexoHud.Orange,16,3);
-            if(padHeld>=0&&padHeld<owned.Count&&Event.current.type==EventType.Repaint){var d=catalog.Find(owned[padHeld]);var pr=new Rect(r.center.x-30,r.y-58,60,66);NexoHud.Fill(pr,new Color(0,0,0,.4f));NexoUi.Portrait(pr,d?.portrait,NexoUi.Accent(d),.9f);}}
+            if(padHeld>=0&&padHeld<owned.Count&&Event.current.type==EventType.Repaint){var d=catalog.Find(owned[padHeld]);var pr=new Rect(r.center.x-30,r.y-58,60,66);NexoHud.Fill(pr,new Color(0,0,0,.4f));NexoUi.Portrait(pr,d?.portrait,IsGoldenOwned(padHeld)?new Color(1f,.67f,.12f):NexoUi.Accent(d),.9f,IsGoldenOwned(padHeld));}}
         // ---- Equipment bar under the collection + drag & drop ----
         int dragOwned=-1,dragFromSlot=-1;bool dragging;Vector2 dragStart;
         static readonly Rect GridArea=new Rect(192,178,588,300);
@@ -351,7 +361,7 @@ namespace Nexoterra.World
             for(int s=0;s<6;s++)
             {
                 int index=equipped[s];var def=index>=0&&index<owned.Count?catalog.Find(owned[index]):null;var r=EquipSlot(s);
-                Slot(r,def,s==selected,(s+1).ToString(),def?.displayName??"Vacío");
+                Slot(r,def,s==selected,(s+1).ToString(),def?.displayName??"Vacío",IsGoldenOwned(index));
                 if(padOnBar&&s==padIndex)PadCursor(r);
                 if(MobileTouchControls.TryConsumeTap(r)){selected=s;if(index>=0)previewIndex=index;}
                 if(dragging&&r.Contains(e.mousePosition))NexoHud.Brackets(new Rect(r.x-3,r.y-3,r.width+6,r.height+6),NexoHud.Orange,14,3);
@@ -365,7 +375,7 @@ namespace Nexoterra.World
             if(dragging&&e.type==EventType.Repaint&&dragOwned<owned.Count)
             {
                 var d=catalog.Find(owned[dragOwned]);var r=new Rect(e.mousePosition.x-40,e.mousePosition.y-44,80,88);
-                NexoHud.Fill(r,new Color(0,0,0,.35f));NexoUi.Portrait(r,d?.portrait,NexoUi.Accent(d),.9f);
+                NexoHud.Fill(r,new Color(0,0,0,.35f));NexoUi.Portrait(r,d?.portrait,IsGoldenOwned(dragOwned)?new Color(1f,.67f,.12f):NexoUi.Accent(d),.9f,IsGoldenOwned(dragOwned));
             }
             if(e.type==EventType.MouseUp&&e.button==0)
             {

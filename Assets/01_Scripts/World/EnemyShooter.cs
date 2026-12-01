@@ -14,6 +14,7 @@ namespace Nexoterra.World
   public bool dropSlugsOnDeath;
   readonly SlugProjectile[] travelling=new SlugProjectile[3];
   readonly RaycastHit[] spawnGroundHits=new RaycastHit[24];
+  static readonly float[] stepProbeAngles={0,35,-35,70,-70,110,-110};
   bool dropped;
   public bool IsDead=>GetComponent<EnemyCombatant>().IsDead;
   public bool IsSlotBusy(int slot)=>slot>=0&&slot<3&&travelling[slot];
@@ -38,12 +39,13 @@ namespace Nexoterra.World
   int ReadySlot(){for(int i=0;i<slugSlots.Length;i++){int slot=(volley+i)%slugSlots.Length;if(!travelling[slot])return slot;}return -1;}
   int patrolPoint;
   Vector3 home,modelOrigin;float fireAt,vertical,deadTime,recoil;
-  float flankSide,nextFlankChange,stuckTime,groundCheckAt,movementBlockedUntil;
+  float flankSide,nextFlankChange,stuckTime,groundCheckAt,movementBlockedUntil,nextDirectionProbeAt;
+  Vector3 cachedCombatDirection;
   public float Recoil=>recoil;
   public bool IsPursuing {get;private set;}
   public bool IsAiming {get;private set;}
   public Vector3 AimDirection=>target&&weapon?(target.transform.position+Vector3.up-weapon.position).normalized:transform.forward;
-  void Start(){health=GetComponent<EnemyCombatant>();EnsureSlots();health.onDeath.AddListener(DropSlugs);motor=GetComponent<CharacterController>();native=GetComponent<NativeEnemyAnimation>();target=FindAnyObjectByType<PlayerHealth>();
+  void Start(){health=GetComponent<EnemyCombatant>();EnsureSlots();health.onDeath.AddListener(DropSlugs);motor=GetComponent<CharacterController>();motor.minMoveDistance=0;native=GetComponent<NativeEnemyAnimation>();target=FindAnyObjectByType<PlayerHealth>();
    Vector3 spawn=FindFreeSpawn(transform.position);motor.enabled=false;transform.position=spawn;motor.enabled=true;home=spawn;if(model)modelOrigin=model.localPosition;volley=Mathf.Abs(Mathf.RoundToInt(home.x*3+home.z*7))%commonLoadout.Length;patrolPoint=volley%4;flankSide=(volley%2==0)?1:-1;fireAt=Time.time+2;SnapToGround();}
   void Update()
   {
@@ -69,9 +71,11 @@ namespace Nexoterra.World
     if(reloadUntil>0&&Time.time>=reloadUntil){loaded=true;reloadUntil=0;}
     if(loaded&&!evading&&health.CanShoot&&engaged&&distance<attackRange&&forward.sqrMagnitude>.05f&&Quaternion.Angle(transform.rotation,Quaternion.LookRotation(forward))<8f&&Time.time>=fireAt)
     {
-     Vector3 origin=weapon?weapon.position+weapon.forward*.65f:transform.position+Vector3.up*1.4f+transform.forward*.85f,aim=target.transform.position+Vector3.up;
+     Vector3 aim=target.transform.position+Vector3.up;
      // Lead the target a little (where it will be when the slug arrives).
      var targetMotor=target.GetComponent<CharacterController>();if(targetMotor)aim+=Vector3.ProjectOnPlane(targetMotor.velocity,Vector3.up)*Mathf.Clamp(distance/24f,0,.9f)*.7f;
+     Vector3 face=Vector3.ProjectOnPlane(aim-transform.position,Vector3.up);if(face.sqrMagnitude>.01f)transform.rotation=Quaternion.LookRotation(face);
+     Vector3 origin=weapon?weapon.position+transform.forward*.65f:transform.position+Vector3.up*1.4f+transform.forward*.85f;
      bool blocked=Physics.Linecast(origin,aim,out var obstruction,~0,QueryTriggerInteraction.Ignore)&&!obstruction.transform.IsChildOf(transform)&&obstruction.collider.GetComponentInParent<PlayerHealth>()!=target;
      if(!blocked&&TryLaunch(origin,aim)){loaded=false;fireAt=Time.time+shotCooldown;}
      else fireAt=Time.time+.2f;
@@ -82,7 +86,7 @@ namespace Nexoterra.World
    // Unstick: if trying to move but not going anywhere, change tactic; if sunk below the ground, pop back up.
    float wanted=new Vector2(move.x,move.z).magnitude*Time.deltaTime,got=Vector3.ProjectOnPlane(transform.position-before,Vector3.up).magnitude;
    stuckTime=wanted>.01f&&got<wanted*.15f?stuckTime+Time.deltaTime:0;
-   if(stuckTime>.6f){stuckTime=0;tacticUntil=Time.time+.45f;movementBlockedUntil=Time.time+.3f;flankSide=-flankSide;}
+   if(stuckTime>.6f){stuckTime=0;tacticUntil=Time.time+.45f;movementBlockedUntil=Time.time+.3f;nextDirectionProbeAt=movementBlockedUntil;cachedCombatDirection=Vector3.zero;flankSide=-flankSide;}
    if(Time.time>=groundCheckAt){groundCheckAt=Time.time+.25f;SnapToGround();}
    MotionVelocity=move.sqrMagnitude>0 && Time.deltaTime>0?Vector3.ProjectOnPlane(transform.position-before,Vector3.up)/Time.deltaTime:Vector3.zero;
    recoil=Mathf.MoveTowards(recoil,0,Time.deltaTime*3);if(model&&pose){model.localPosition=modelOrigin+Vector3.up*(Mathf.Sin(Time.time*10)*.035f*Mathf.Clamp01(MotionSpeed))+Vector3.back*(recoil*.12f);}
@@ -169,8 +173,10 @@ namespace Nexoterra.World
   }
   Vector3 CombatDirection(Vector3 toward,float distance)
   {
-   if(Time.time<movementBlockedUntil)return Vector3.zero;
+   if(Time.time<movementBlockedUntil){cachedCombatDirection=Vector3.zero;return Vector3.zero;}
    if(Time.time>=tacticUntil)PickTactic(toward,distance);
+   if(Time.time<nextDirectionProbeAt)return cachedCombatDirection;
+   nextDirectionProbeAt=Time.time+.1f;
    Vector3 lateral=Vector3.Cross(Vector3.up,toward)*flankSide,desired;
    float preferred=attackRange*.6f;
    switch(tactic)
@@ -180,11 +186,11 @@ namespace Nexoterra.World
     case Tactic.Retreat:desired=-toward+lateral*.6f;break;
     case Tactic.Strafe:desired=lateral+toward*Mathf.Clamp((distance-preferred)/preferred,-.5f,.5f);break;
     case Tactic.Reposition:{var to=Vector3.ProjectOnPlane(repositionGoal-transform.position,Vector3.up);if(to.magnitude<1.5f){tacticUntil=Time.time+.35f;return Vector3.zero;}desired=to;break;}
-    default:return Vector3.zero;   // Hold: plant feet and aim
+    default:cachedCombatDirection=Vector3.zero;return Vector3.zero;   // Hold: plant feet and aim
    }
    desired=Vector3.ProjectOnPlane(desired,Vector3.up).normalized;
-   foreach(float a in new[]{0f,35f,-35f,70f,-70f,110f,-110f}){var d=Quaternion.Euler(0,a,0)*desired;if(CanStep(d))return d;}
-   tacticUntil=Time.time+.45f;movementBlockedUntil=Time.time+.3f;flankSide=-flankSide;return Vector3.zero;
+   foreach(float a in stepProbeAngles){var d=Quaternion.Euler(0,a,0)*desired;if(CanStep(d))return cachedCombatDirection=d;}
+   tacticUntil=Time.time+.45f;movementBlockedUntil=Time.time+.3f;nextDirectionProbeAt=movementBlockedUntil;cachedCombatDirection=Vector3.zero;flankSide=-flankSide;return Vector3.zero;
   }
 
   bool CanStep(Vector3 direction)

@@ -27,7 +27,7 @@ namespace Nexoterra.World
    public string name="";
    public Vector3 velocity,lastPosePosition;public float lastPoseTime=-1,viewTime;   // for latency-compensated prediction
    public string[] collection,goldenCollection;public GameObject proxy;public Vector3 position;public Quaternion rotation;
-   public float health=100,lastShot=-10,deadUntil,burnUntil,burnRate,lastMove;
+   public float health=100,lastShot=-10,deadUntil,burnUntil,burnRate,lastMove,energyReadyAt,energyHealRemaining;
    public bool female,visualFemale,evading;public Animator animator;
    // Remote view smoothing: last received pose, estimated velocity and animation states.
    public Vector3 viewTarget;public Quaternion viewRotation=Quaternion.identity;public float lastView=-1;public int shown0,shown1;
@@ -119,7 +119,7 @@ namespace Nexoterra.World
     if(!packet.targeted||packet.other==sender||!peers.ContainsKey(packet.other))packet.targeted=false;
     packet.golden=packet.golden&&peer.goldenCollection!=null&&peer.goldenCollection.Contains(packet.species);
     if(!Finite(packet.position)||Vector3.Distance(packet.position,peer.position)>3)packet.position=peer.position+Vector3.up*1.3f;
-    if(definition.id=="Gon_Doc"||definition.id=="Elemental_Energia")peer.health=Mathf.Min(100,peer.health+(definition.id=="Gon_Doc"?25:32));
+    if(definition.id=="Gon_Doc")peer.health=Mathf.Min(100,peer.health+25);if(SlugCatalog.BaseSpecies(definition.id)=="Elemental_Energia"&&Time.unscaledTime>=peer.energyReadyAt){peer.energyReadyAt=Time.unscaledTime+PlayerAbilities.EnergyCooldown;peer.energyHealRemaining=100f*PlayerAbilities.EnergySelfHeal;}
     if(definition.id.StartsWith("Malvada_"))peer.health=Mathf.Max(1,peer.health-5);
     if(sender==network.LocalClientId&&predictedHostShot)predictedHostShot.arenaAuthority=true;else Launch(packet,true);Broadcast(packet,NetworkDelivery.Reliable);return;
    }
@@ -223,9 +223,9 @@ namespace Nexoterra.World
   }
   public void Hit(ulong id,SlugDefinition definition,bool transformed,Vector3 direction,bool golden=false){
    if(!IsServer||!peers.TryGetValue(id,out var peer)||peer.health<=0||peer.evading)return;
-   var combat=definition.Combat.WithDamageMultiplier(golden?1.1f:1f);peer.health=Mathf.Max(0,peer.health-(transformed?combat.impactDamage:(definition.id.StartsWith("Malvada_")?3.15f:3)*(golden?1.1f:1f)));
+   var combat=definition.Combat.WithDamageMultiplier(golden?1.1f:1f);peer.health=Mathf.Max(0,peer.health-definition.ImpactDamage(golden));
    if(transformed){peer.burnUntil=Time.unscaledTime+combat.burnDuration;peer.burnRate=combat.burnDamagePerSecond;}
-   if(peer.health<=0)peer.deadUntil=Time.unscaledTime+3;
+   if(peer.health<=0){peer.deadUntil=Time.unscaledTime+3;peer.energyHealRemaining=0;}
    Broadcast(new Packet{kind="hit",id=id,species=definition.id,transformed=transformed,golden=golden,health=peer.health,direction=direction});
   }
   void Update(){
@@ -241,8 +241,9 @@ namespace Nexoterra.World
    }
    if(IsServer)foreach(var pair in peers.ToArray()){
     var peer=pair.Value;
+    if(peer.health>0&&peer.energyHealRemaining>0){float step=Mathf.Min(peer.energyHealRemaining,100f*PlayerAbilities.EnergySelfHeal/PlayerAbilities.EnergyHealSeconds*Time.unscaledDeltaTime);peer.health=Mathf.Min(100,peer.health+step);peer.energyHealRemaining-=step;}
     if(peer.health>0&&Time.unscaledTime<peer.burnUntil){peer.health=Mathf.Max(0,peer.health-peer.burnRate*Time.unscaledDeltaTime);if(peer.health==0){peer.deadUntil=Time.unscaledTime+3;Broadcast(new Packet{kind="hit",id=pair.Key,health=0});}}
-    if(peer.health<=0&&Time.unscaledTime>=peer.deadUntil){peer.health=100;peer.burnUntil=0;peer.position=Spawn(pair.Key);Broadcast(new Packet{kind="respawn",id=pair.Key,position=peer.position,health=100});}
+    if(peer.health<=0&&Time.unscaledTime>=peer.deadUntil){peer.health=100;peer.burnUntil=0;peer.energyHealRemaining=0;peer.position=Spawn(pair.Key);Broadcast(new Packet{kind="respawn",id=pair.Key,position=peer.position,health=100});}
    }
   }
   string[] GoldenSpecies(){var result=new List<string>();for(int i=0;i<Mathf.Min(inventory.owned.Count,inventory.goldenOwned.Count);i++)if(inventory.goldenOwned[i])result.Add(inventory.owned[i]);return result.Distinct().ToArray();}

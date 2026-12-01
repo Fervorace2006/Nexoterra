@@ -1,9 +1,11 @@
 using UnityEngine;
 using UnityEngine.Events;
+using System.Collections.Generic;
 namespace Nexoterra.World
 {
  public sealed class EnemyCombatant : MonoBehaviour, IDamageReceiver
  {
+  public static readonly HashSet<EnemyCombatant> Active=new HashSet<EnemyCombatant>();
   [Min(1)] public float maxHealth=160;
   public string displayName="Enemigo";
   public Transform visualRoot;
@@ -41,6 +43,7 @@ namespace Nexoterra.World
    motor=GetComponent<CharacterController>();nativeAnimation=GetComponent<NativeEnemyAnimation>();shooter=GetComponent<EnemyShooter>();
   }
   void Awake(){Controls=GetComponent<EnemyControlEffects>();if(!Controls)Controls=gameObject.AddComponent<EnemyControlEffects>();Health=maxHealth;upright=visualRoot?visualRoot.localRotation:Quaternion.identity;}
+  void OnEnable(){Active.Add(this);}
   public void ReceiveSlug(SlugDefinition slug,Vector3 direction,bool transformed,bool golden=false)
   {
    if(IsDead||slug==null||TechShield.Protects(transform))return;
@@ -48,8 +51,8 @@ namespace Nexoterra.World
    bool earth=SlugCatalog.BaseSpecies(slug.id)=="Elemental_Tierra";
    if(EnemyControlEffects.CausesKnockdown(slug.id)&&!earth)Controls.BeginKnockdown();
    float multiplier=golden?1.1f:1f;
-   if(!transformed){Damage((slug.id.StartsWith("Malvada_")?3.15f:3)*multiplier);return;}
-   Controls.Apply(slug.id,direction);if(earth)knockVelocity=Vector3.zero;var p=golden?slug.Combat.WithDamageMultiplier(multiplier):slug.Combat;Damage(Mathf.Max(0,p.impactDamage));if(IsDead)return;
+   if(!transformed){Damage(Mathf.Max(0,slug.ImpactDamage(golden)));return;}
+   Controls.Apply(slug.id,direction);if(earth)knockVelocity=Vector3.zero;var p=golden?slug.Combat.WithDamageMultiplier(multiplier):slug.Combat;Damage(Mathf.Max(0,slug.ImpactDamage(golden)));if(IsDead)return;
    if(p.burnDuration>0){corruptedBurn=slug.id.StartsWith("Malvada_");burnRemaining=Mathf.Max(burnRemaining,p.burnDuration);burnRate=Mathf.Max(burnRate,p.burnDamagePerSecond);}
    if(p.slowDuration>0){slowFactor=slowRemaining>0?Mathf.Min(slowFactor,p.slowMultiplier):p.slowMultiplier;slowRemaining=Mathf.Max(slowRemaining,p.slowDuration);}
    if(!earth)downRemaining=Mathf.Max(downRemaining,p.knockdownDuration);stunRemaining=Mathf.Max(stunRemaining,p.stunDuration);
@@ -109,7 +112,7 @@ namespace Nexoterra.World
    float width=Mathf.Clamp(760f/p.z,44f,96f);float height=width>64?12:9;
    NexoHud.LifeBar(new Rect(p.x-width*.5f,Screen.height-p.y-height,width,height),Health/maxHealth,Health/maxHealth,IsBurning?new Color(1,.45f,.1f):NexoHud.EnemyLife);
   }
-  void OnDisable(){if(status)status.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);}
+  void OnDisable(){Active.Remove(this);if(status)status.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);}
  }
 }
 

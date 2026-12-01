@@ -22,7 +22,7 @@ namespace Nexoterra.World
         PlayerAbilities abilities;
         Transform mobileAimTarget;
         readonly RaycastHit[] mobileAimHits = new RaycastHit[32];
-        float yaw=-35,pitch=12,vertical,tracerUntil;
+        float yaw=-35,pitch=12,vertical,tracerUntil,mobileAimAcquireAt;
         bool help=false,map;
         string notice="Haz clic para explorar";
         float noticeUntil=6;
@@ -50,23 +50,30 @@ namespace Nexoterra.World
             if(!CampaignLevel.Current&&k!=null&&k.tKey.wasPressedThisFrame&&travelPoints.Length>0){travelIndex=(travelIndex+1)%travelPoints.Length;Teleport(travelPoints[travelIndex].position);Notify("Visita de prueba: "+travelPoints[travelIndex].name);}
             Vector2 touchLook=MobileTouchControls.IsEnabled?MobileTouchControls.LookDelta:Vector2.zero;
             bool touchLookMoved=touchLook.sqrMagnitude>.1f;
-            bool otherCameraInput=NexoInput.Look.sqrMagnitude>.01f||m!=null&&m.delta.ReadValue().sqrMagnitude>1f;
-            if(!MobileTouchControls.IsEnabled||map||inventoryOpen||emoteMenu||otherCameraInput)mobileAimTarget=null;
-            else if(touchLookMoved)mobileAimTarget=null;
+            bool otherCameraInput=NexoInput.Look.sqrMagnitude>.01f||!MobileTouchControls.IsEnabled&&m!=null&&m.delta.ReadValue().sqrMagnitude>1f;
+            bool touchInput=MobileTouchControls.IsEnabled&&!NexoInput.UsingGamepad;
+            bool mobileAim=touchInput&&MobileTouchControls.Aim;
+            if(!touchInput||map||inventoryOpen||emoteMenu||otherCameraInput){mobileAimTarget=null;mobileAimAcquireAt=0;}
+            else if(MobileTouchControls.AimTogglePressed)
+            {
+                mobileAimTarget=mobileAim?AcquireMobileAimTarget():null;
+                mobileAimAcquireAt=Time.time+.35f;
+            }
+            else if(!mobileAim&&touchLookMoved)mobileAimTarget=null;
             Vector2 input=Vector2.zero;
             if((Cursor.lockState==CursorLockMode.Locked||MobileTouchControls.IsEnabled)&&!map&&!inventoryOpen&&!emoteMenu)
             {
-                Vector2 mouse=m!=null?m.delta.ReadValue()*.09f:Vector2.zero;
-                if(MobileTouchControls.IsEnabled)mouse+=touchLook*.12f;
+                Vector2 mouse=!MobileTouchControls.IsEnabled&&m!=null?m.delta.ReadValue()*.09f:Vector2.zero;
+                if(touchInput&&!mobileAim)mouse+=touchLook*.12f*GameplayOptions.MobileLookSensitivity;
                 Vector2 stick=NexoInput.Look*Time.deltaTime*(NexoInput.Aim?110:200);mouse+=new Vector2(stick.x,stick.y*.7f);yaw+=mouse.x;pitch=Mathf.Clamp(pitch-mouse.y,-30,65);
-                if(MobileTouchControls.IsEnabled)
+                if(touchInput&&mobileAim)
                 {
-                    if(touchLookMoved)mobileAimTarget=AcquireMobileAimTarget();
-                    else if(mobileAimTarget)TrackMobileAimTarget();
+                    if(!IsValidMobileAimTarget(mobileAimTarget)&&Time.time>=mobileAimAcquireAt){mobileAimAcquireAt=Time.time+.35f;mobileAimTarget=AcquireMobileAimTarget();}
+                    if(mobileAimTarget)TrackMobileAimTarget();
                 }
                 if(k!=null)input=new Vector2((k.dKey.isPressed?1:0)-(k.aKey.isPressed?1:0),(k.wKey.isPressed?1:0)-(k.sKey.isPressed?1:0));
                 Vector2 padMove=NexoInput.Move;if(padMove!=Vector2.zero)input=padMove;
-                if(abilities&&NexoInput.Dodge){int side=Mathf.Abs(input.x)>.3f?(input.x>0?1:-1):1;abilities.TryDodge(side,Quaternion.Euler(0,yaw,0)*Vector3.right);}
+                if(abilities&&NexoInput.Dodge){int side=MobileTouchControls.DodgePressed?MobileTouchControls.DodgeSide:Mathf.Abs(input.x)>.3f?(input.x>0?1:-1):1;abilities.TryDodge(side,Quaternion.Euler(0,yaw,0)*Vector3.right);}
                 if(abilities&&k!=null&&(k.leftCtrlKey.isPressed||k.rightCtrlKey.isPressed)){
                     bool ctrl=k.leftCtrlKey.wasPressedThisFrame||k.rightCtrlKey.wasPressedThisFrame;
                     if(k.aKey.wasPressedThisFrame||(ctrl&&k.aKey.isPressed))abilities.TryDodge(-1,Quaternion.Euler(0,yaw,0)*Vector3.right);
@@ -112,24 +119,25 @@ namespace Nexoterra.World
             if(!view)return null;
             Quaternion rotation=Quaternion.Euler(pitch,yaw,0);
             Vector3 direction=rotation*Vector3.forward;
-            int count=Physics.SphereCastNonAlloc(view.transform.position,.65f,direction,mobileAimHits,55f,~(1<<2),QueryTriggerInteraction.Ignore);
-            Collider nearest=null;float nearestDistance=float.PositiveInfinity;
+            int count=Physics.SphereCastNonAlloc(view.transform.position,1.05f,direction,mobileAimHits,65f,~(1<<2),QueryTriggerInteraction.Ignore);
+            Transform nearestTarget=null;float nearestTargetDistance=float.PositiveInfinity,nearestBlockDistance=float.PositiveInfinity;
             for(int i=0;i<count;i++)
             {
                 var hit=mobileAimHits[i];var collider=hit.collider;
-                if(!collider||collider.transform.IsChildOf(transform)||hit.distance>=nearestDistance)continue;
-                nearest=collider;nearestDistance=hit.distance;
+                if(!collider||collider.transform==transform||collider.transform.IsChildOf(transform))continue;
+                var enemy=collider.GetComponentInParent<EnemyCombatant>();
+                if(enemy&&!enemy.IsDead)
+                {
+                    var animation=enemy.GetComponent<NativeEnemyAnimation>();
+                    if((!animation||!animation.IsDodging)&&hit.distance<nearestTargetDistance){nearestTarget=enemy.transform;nearestTargetDistance=hit.distance;}
+                    continue;
+                }
+                var rival=collider.GetComponentInParent<ArenaTarget>();
+                if(rival&&ArenaSession.Current&&rival.clientId!=ArenaSession.Current.LocalClientId&&!ArenaSession.Current.IsRivalEvading(rival.clientId))
+                {if(hit.distance<nearestTargetDistance){nearestTarget=rival.transform;nearestTargetDistance=hit.distance;}continue;}
+                if(hit.distance<nearestBlockDistance)nearestBlockDistance=hit.distance;
             }
-            if(!nearest)return null;
-            var enemy=nearest.GetComponentInParent<EnemyCombatant>();
-            if(enemy&&!enemy.IsDead)
-            {
-                var animation=enemy.GetComponent<NativeEnemyAnimation>();
-                return animation&&animation.IsDodging?null:enemy.transform;
-            }
-            var rival=nearest.GetComponentInParent<ArenaTarget>();
-            if(rival&&ArenaSession.Current&&rival.clientId!=ArenaSession.Current.LocalClientId&&!ArenaSession.Current.IsRivalEvading(rival.clientId))return rival.transform;
-            return null;
+            return nearestTargetDistance<=nearestBlockDistance+.2f?nearestTarget:null;
         }
         void TrackMobileAimTarget()
         {
@@ -138,7 +146,7 @@ namespace Nexoterra.World
             if(direction.sqrMagnitude<.01f)return;
             float targetYaw=Mathf.Atan2(direction.x,direction.z)*Mathf.Rad2Deg;
             float targetPitch=Mathf.Clamp(-Mathf.Asin(Mathf.Clamp(direction.y,-1f,1f))*Mathf.Rad2Deg,-30f,65f);
-            float blend=1-Mathf.Exp(-10f*Time.deltaTime);
+            float blend=1-Mathf.Exp(-14f*Time.deltaTime);
             yaw=Mathf.LerpAngle(yaw,targetYaw,blend);pitch=Mathf.Lerp(pitch,targetPitch,blend);
         }
         static bool IsValidMobileAimTarget(Transform target)
@@ -170,7 +178,8 @@ namespace Nexoterra.World
             Vector3 target=IsValidMobileAimTarget(mobileAimTarget)?MobileAimPoint(mobileAimTarget):Physics.Raycast(aim,out var hit,100,SlugHop.WorldMask,QueryTriggerInteraction.Collide)?hit.point:aim.GetPoint(100);
             Vector3 direction=(target-muzzle.position).normalized;
             if(direction.sqrMagnitude<.001f)direction=aim.direction;
-            if(!inventory.Fire(muzzle,direction))Notify(inventory.Status);else if(animationDriver)animationDriver.Shot();
+            var homingTarget=MobileTouchControls.Aim&&IsValidMobileAimTarget(mobileAimTarget)?mobileAimTarget:null;
+            if(!inventory.Fire(muzzle,direction,homingTarget))Notify(inventory.Status);else if(animationDriver)animationDriver.Shot();
         }
 
         void Collect()
