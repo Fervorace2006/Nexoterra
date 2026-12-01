@@ -61,7 +61,7 @@ namespace Nexoterra.World
   readonly List<Material> outpostMaterials=new List<Material>();
   void ArrangeVolcanoOutpost(){
    if(!trapGuard)return;
-   Vector3 p=new Vector3(72,0,4);if(Physics.Raycast(p+Vector3.up*80,Vector3.down,out var hit,160,SlugHop.WorldMask,QueryTriggerInteraction.Ignore))p.y=hit.point.y;
+   Vector3 p=new Vector3(72,0,4);if(Physics.Raycast(p+Vector3.up*2.5f,Vector3.down,out var hit,8f,SlugHop.WorldMask,QueryTriggerInteraction.Ignore))p.y=hit.point.y;
    trapGuard.transform.position=p+Vector3.up*.1f;
    var root=new GameObject("Avanzada volcánica de Sir Black");root.transform.position=p;
    var mat=OutpostMaterial(new Color(.12f,.16f,.18f));var trim=OutpostMaterial(new Color(.52f,.25f,.09f));
