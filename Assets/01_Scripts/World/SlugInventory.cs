@@ -55,7 +55,7 @@ namespace Nexoterra.World
         NexoterraThirdPerson player;
         Vector2 scroll;bool onlyElementals;int previewIndex=-1;
         GUIStyle text,small,heading,center;
-        Texture2D mushroomIcon,backpackIcon;
+        Texture2D mushroomIcon,backpackIcon,darkWaterIcon;
         static readonly Color Ink=new Color(.025f,.065f,.085f,.97f),Teal=new Color(.02f,.35f,.40f),Gold=new Color(1,.62f,.13f);
         [Serializable] sealed class SaveData { public int version=1; public List<string> owned; public bool[] goldenOwned; public int[] equipped; public int selected; }
         string SavePath=>Path.Combine(Application.persistentDataPath,"nexoterra-slugs-v1.json");
@@ -197,7 +197,7 @@ namespace Nexoterra.World
         }
         void OnGUI()
         {
-            if(GameSession.Blocked)return;Styles();if(!mushroomIcon)mushroomIcon=Resources.Load<Texture2D>("Nexoterra/UI/Icons/Icono_Hongos_HD");if(!backpackIcon)backpackIcon=Resources.Load<Texture2D>("Nexoterra/UI/Icons/Icono_Mochila_HD");Matrix4x4 before=GUI.matrix;NexoHud.Scale();
+            if(GameSession.Blocked)return;Styles();if(!mushroomIcon)mushroomIcon=Resources.Load<Texture2D>("Nexoterra/UI/Icons/Icono_Hongos_HD");if(!backpackIcon)backpackIcon=Resources.Load<Texture2D>("Nexoterra/UI/Icons/Icono_Mochila_HD");if(!darkWaterIcon)darkWaterIcon=Resources.Load<Texture2D>("Nexoterra/UI/Icons/Icono_AguaOscura");Matrix4x4 before=GUI.matrix;NexoHud.Scale();
             if(IsOpen)DrawBackpack();
             if(!IsOpen)DrawTray();
             GUI.matrix=before;
@@ -228,10 +228,11 @@ namespace Nexoterra.World
             // Compact bottom-left resources with clear item symbols.
             DrawResource(new Rect(16,624,74,82),(player?player.food:0).ToString(),null,mushroomIcon,new Color(.85f,.65f,1f));
             if(DrawResource(new Rect(96,624,74,82),owned.Count.ToString(),null,backpackIcon,Gold,IsOpen))SetOpen(!IsOpen);
+            DrawResource(new Rect(176,624,74,82),darkWater.ToString(),null,darkWaterIcon,new Color(1f,.25f,.25f));   // dark water (evil conversions)
             var abilities=GetComponent<PlayerAbilities>();
             float cooldown=abilities?abilities.DodgeCooldown:0,total=abilities?abilities.dodgeDuration+abilities.dodgeCooldown:1;
             DrawDodgeRecharge(new Rect(470,700,300,5),1-Mathf.Clamp01(cooldown/Mathf.Max(.01f,total)),cooldown<=0);
-            if(abilities&&abilities.BoostRemaining>0)DrawResource(new Rect(176,624,74,82),Mathf.CeilToInt(abilities.BoostRemaining)+"s","VIENTO",null,new Color(.85f,.9f,.95f),true);
+            if(abilities&&abilities.BoostRemaining>0)DrawResource(new Rect(256,624,74,82),Mathf.CeilToInt(abilities.BoostRemaining)+"s","VIENTO",null,new Color(.85f,.9f,.95f),true);
             if(owned.Count==0)NexoHud.Shadowed(new Rect(790,536,474,22),"Alimenta babosas con F para formar tu equipo",12,NexoUi.Muted,TextAnchor.MiddleCenter);
         }
         bool Tile(Rect r,string value,string caption,Color accent,bool active)

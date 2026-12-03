@@ -45,7 +45,7 @@ namespace Nexoterra.World
   public bool IsPursuing {get;private set;}
   public bool IsAiming {get;private set;}
   public Vector3 AimDirection=>target&&weapon?(target.transform.position+Vector3.up-weapon.position).normalized:transform.forward;
-  void Start(){health=GetComponent<EnemyCombatant>();EnsureSlots();health.onDeath.AddListener(DropSlugs);motor=GetComponent<CharacterController>();motor.minMoveDistance=0;native=GetComponent<NativeEnemyAnimation>();target=FindAnyObjectByType<PlayerHealth>();
+  void Start(){health=GetComponent<EnemyCombatant>();EnsureSlots();health.onDeath.AddListener(DropSlugs);health.onDeath.AddListener(()=>DarkWaterPickup.TryDrop(transform.position));motor=GetComponent<CharacterController>();motor.minMoveDistance=0;native=GetComponent<NativeEnemyAnimation>();target=FindAnyObjectByType<PlayerHealth>();
    Vector3 spawn=FindFreeSpawn(transform.position);motor.enabled=false;transform.position=spawn;motor.enabled=true;home=spawn;if(model)modelOrigin=model.localPosition;volley=Mathf.Abs(Mathf.RoundToInt(home.x*3+home.z*7))%commonLoadout.Length;patrolPoint=volley%4;flankSide=(volley%2==0)?1:-1;fireAt=Time.time+2;SnapToGround();}
   void Update()
   {
