@@ -31,7 +31,9 @@ namespace Nexoterra.World
   SlugInventory inventory;
   public int Remaining=>enemies.Count(e=>e&&(!e.gameObject.activeInHierarchy||!e.IsDead));
   public bool GuardianDefeated=>guardian&&guardian.gameObject.activeInHierarchy&&guardian.IsDead;
-  public bool Cleared=>Remaining==0&&(string.IsNullOrEmpty(Rewards[index])||inventory&&inventory.owned.Contains(Rewards[index])&&GuardianDefeated);
+  // Elementals are obtained only once: on a replay of a completed level (or if it is already owned, even as Malvada_) the objective starts done.
+  public bool ElementalDone=>string.IsNullOrEmpty(Rewards[index])||GameSession.IsLevelCompleted(index)||inventory&&inventory.HasSpecies(Rewards[index]);
+  public bool Cleared=>Remaining==0&&(string.IsNullOrEmpty(Rewards[index])||ElementalDone&&GuardianDefeated);
   void Awake(){index=Mathf.Clamp(index,0,Scenes.Length-1);Current=this;introUntil=Time.unscaledTime+18;EnsureAltarColliders();}
   void Start(){
    player=FindAnyObjectByType<NexoterraThirdPerson>();inventory=player.GetComponent<SlugInventory>();
@@ -74,7 +76,7 @@ namespace Nexoterra.World
    if(enemies[slot]==guardian)EnsureReward();
   }
   void EnsureReward(){
-   string id=Rewards[index];if(string.IsNullOrEmpty(id)||reward||inventory&&inventory.HasSpecies(id))return;
+   string id=Rewards[index];if(string.IsNullOrEmpty(id)||reward||ElementalDone)return;
    var definition=catalog.Find(index==0?id:"Malvada_"+id);if(definition==null)return;
    reward=EnemySlugLoot.Spawn(definition,guardian?guardian.transform.position:rewardPoint.position,"elemental:"+index);
    player.Notify(index==0?"Energía está libre. Aliméntala con F para obtenerla.":"El guardián soltó la elemental. Cúrala con Doc o Energía y aliméntala con F.");
@@ -88,7 +90,7 @@ namespace Nexoterra.World
   void Update(){
    if(!player||GameSession.Blocked||transitioning)return;
    if(Vector3.Distance(player.transform.position,exit.position)>3)return;
-   if(!Cleared){player.Notify(Remaining>0?"Derrota a los "+Remaining+" enemigos restantes.":index==0?"Alimenta a Energía con F antes de continuar.":"Cura y domestica la elemental antes de continuar.");return;}
+   if(!Cleared){player.Notify(Remaining>0?"Derrota a los "+Remaining+" enemigos restantes.":!GuardianDefeated&&!string.IsNullOrEmpty(Rewards[index])?"Derrota al guardián antes de continuar.":index==0?"Alimenta a Energía con F antes de continuar.":"Cura y domestica la elemental antes de continuar.");return;}
    transitioning=true;
    GameSession.Current.MarkLevelCompleted(index);
    if(index==Scenes.Length-1){GameSession.Current.MarkCampaignComplete();GameSession.Current.SaveGame();FrontEndMenu.Load(FrontEndMenu.MenuScene);}
@@ -122,7 +124,7 @@ namespace Nexoterra.World
    if(patrol.Length>0)checklist.Add(("Derrota a la patrulla  "+down+"/"+patrol.Length,down==patrol.Length));
    if(guardian)checklist.Add(("Derrota a "+guardian.displayName,GuardianDefeated));
    if(ambushBoss&&ambushBoss.gameObject.activeInHierarchy)checklist.Add(("Derrota a "+ambushBoss.displayName,ambushBoss.IsDead));
-   if(!string.IsNullOrEmpty(Rewards[index]))checklist.Add((index==0?"Alimenta a Energía con F":"Cura la elemental y aliméntala con F",inventory&&inventory.owned.Contains(Rewards[index])));
+   if(!string.IsNullOrEmpty(Rewards[index]))checklist.Add((index==0?"Alimenta a Energía con F":"Cura la elemental y aliméntala con F",ElementalDone));
    if(GameSession.Current&&GameSession.Current.CampaignComplete&&index<5)checklist.Add((GameSession.Current.HasReturnedElemental(index)?"Elemental devuelta":"Devuelve "+SlugCatalog.BaseSpecies(Rewards[index])+" a su bioma · acércate y pulsa F",GameSession.Current.HasReturnedElemental(index)));
    checklist.Add((index==Scenes.Length-1?"Regresa por el túnel":"Cruza el túnel al siguiente bioma",false));
   }

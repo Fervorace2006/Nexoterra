@@ -149,12 +149,22 @@ namespace Nexoterra.World
                     IsTransformed=true;
                     if(Show(definition.transformed,1.8f))
                     {
-                        TransformSound();effects=SlugFlightEffects.Create(transform,definition.id);effects.transform.localScale=Vector3.one*.7f;effects.transform.localPosition*=.7f;
+                        if(IsVisibleTransformedModel())TransformSound();
+                        effects=SlugFlightEffects.Create(transform,definition.id);effects.transform.localScale=Vector3.one*.7f;effects.transform.localPosition*=.7f;
                     }
                     else IsTransformed=false;
                 }
             }
             if(Travelled>=maxDistance-.001f||flightTime>=8)BeginReturn();
+        }
+        // Only emit the transform sound after the visible projectile is the expected _T prefab.
+        bool IsVisibleTransformedModel()
+        {
+            if(!model||!model.activeInHierarchy||definition==null||!definition.transformed)return false;
+            string expectedName=definition.transformed.name;
+            if(!expectedName.EndsWith("_T")||model.name!=expectedName+"(Clone)")return false;
+            foreach(var renderer in model.GetComponentsInChildren<Renderer>(true))if(renderer&&renderer.enabled&&renderer.gameObject.activeInHierarchy)return true;
+            return false;
         }
         // The player's ice slug hitting the ground raises a protective ice wall.
         void IceGround(RaycastHit hit)

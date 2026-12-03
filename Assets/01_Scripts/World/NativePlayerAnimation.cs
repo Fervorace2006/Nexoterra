@@ -23,7 +23,7 @@ namespace Nexoterra.World
   public bool IsReloading=>reloadRemaining>0;
   // Each species keeps its own loaded state, so switching slots never forces a new reload.
   // The blaster holds ONE load: once loaded (with any slug) it stays loaded until fired, whatever slot you switch to.
-  bool gunLoaded;string reloadingSpecies,lastSelected;
+  bool gunLoaded,restartReloadAfterRoll;string reloadingSpecies,lastSelected;
   public bool IsLoaded {get{var inventory=GetComponent<SlugInventory>();var selected=inventory?inventory.SelectedDefinition():null;return gunLoaded&&selected!=null&&!inventory.SelectedBusy;}}
   Vector3 weaponScale;Transform weaponSocket;
   NexoterraThirdPerson player;CharacterController motor;PlayerHealth health;PlayerAbilities abilities;
@@ -85,9 +85,13 @@ namespace Nexoterra.World
     current.SetLayerWeight(jumpLayer,jumpWeight);
    }
    bool aim=!dancing&&knockdown==null&&!GameSession.Blocked&&!dead&&!roll&&(Mouse.current!=null&&Mouse.current.rightButton.isPressed||NexoInput.Aim)&&Cursor.lockState==CursorLockMode.Locked&&!(GetComponent<SlugInventory>()&&GetComponent<SlugInventory>().IsOpen);
-   // A reload keeps going (rolling, walking, switching slots) unless frozen, electrocuted or knocked down
+   // A reload keeps going (walking, running, switching slots) unless frozen, electrocuted or knocked down
    // (Carnero, Armashelt, Demoledora) — those cancel it. The web only holds the feet.
    if(reloadRemaining>0&&(dead||knockdown!=null||(effects&&!effects.CanShoot))){reloadRemaining=0;upperState=null;}
+   // Dodging interrupts the reload and restarts it from zero once the roll ends.
+   if(reloadRemaining>0&&roll){reloadRemaining=0;upperState=null;restartReloadAfterRoll=true;}
+   if(restartReloadAfterRoll&&!roll){restartReloadAfterRoll=false;if(!dead&&knockdown==null&&!(effects&&!effects.CanShoot)){var driver=GetComponent<PlayerAnimationDriver>();BeginReload(driver?driver.reloadDuration:reloadDuration);}}
+   if(dead||knockdown!=null)restartReloadAfterRoll=false;
    if(reloadRemaining>0 && reloadRemaining<=Time.deltaTime&&reloadingSpecies!=null)gunLoaded=true;
    reloadRemaining=Mathf.Max(0,reloadRemaining-Time.deltaTime);shootRemaining=Mathf.Max(0,shootRemaining-Time.deltaTime);
    TryAutoReload(GameplayOptions.AutoReload);

@@ -58,12 +58,24 @@ namespace Nexoterra.World
    network.OnClientDisconnectCallback+=RemovePeer;
    var own=player.gameObject.AddComponent<ArenaTarget>();own.clientId=network.LocalClientId;
    GameSession.Data data=null;try{data=GameSession.ReadCollection();}catch(Exception e){Debug.LogWarning("Colección no disponible: "+e.Message);}
+   bool fromSave=false;
    if(data!=null){
-    inventory.owned=data.owned.Where(id=>inventory.catalog.Find(id)!=null).ToList();
-    inventory.goldenOwned=new List<bool>();for(int i=0;i<inventory.owned.Count;i++)inventory.goldenOwned.Add(data.goldenOwned!=null&&i<data.goldenOwned.Length&&data.goldenOwned[i]);
-    inventory.equipped=new[]{-1,-1,-1,-1,-1,-1};for(int i=0;i<Mathf.Min(6,inventory.owned.Count);i++)inventory.equipped[i]=i;
+    // Same collection as the campaign: slugs (unique species such as Infierno only once, keeping the
+    // normal/malvada form of the save), slot order, selected slot and dark water.
+    inventory.owned=new List<string>();inventory.goldenOwned=new List<bool>();var remap=new Dictionary<int,int>();var unique=new HashSet<string>();
+    for(int i=0;i<data.owned.Count;i++){
+     string id=SlugCatalog.Canonical(data.owned[i]??"");var definition=inventory.catalog.Find(id);
+     if(definition==null||(definition.unique&&!unique.Add(SlugCatalog.BaseSpecies(id))))continue;
+     remap[i]=inventory.owned.Count;inventory.owned.Add(id);inventory.goldenOwned.Add(data.goldenOwned!=null&&i<data.goldenOwned.Length&&data.goldenOwned[i]);
+    }
+    inventory.equipped=new[]{-1,-1,-1,-1,-1,-1};var used=new HashSet<int>();
+    if(data.equipped!=null)for(int i=0;i<Mathf.Min(6,data.equipped.Length);i++)if(remap.TryGetValue(data.equipped[i],out int slot)&&used.Add(slot))inventory.equipped[i]=slot;
+    if(!inventory.equipped.Any(s=>s>=0))for(int i=0;i<Mathf.Min(6,inventory.owned.Count);i++)inventory.equipped[i]=i;
+    inventory.selected=Mathf.Clamp(data.selected,0,5);inventory.darkWater=Mathf.Max(0,data.darkWater);
+    fromSave=GameSession.SavedGameExists;
    }else{inventory.owned.Clear();inventory.goldenOwned.Clear();inventory.equipped=new[]{-1,-1,-1,-1,-1,-1};inventory.Add("Infierno");}
    inventory.persist=false;
+   if(fromSave&&GameSession.Current)GameSession.Current.EnableArenaAutosave();
    SendToServer(new Packet{kind="hello",name=PlayerName,collection=inventory.owned.Distinct().ToArray(),goldenCollection=GoldenSpecies()});
    player.Teleport(Spawn(network.LocalClientId));health.Restore(health.maxHealth);
   }

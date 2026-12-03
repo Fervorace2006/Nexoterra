@@ -32,12 +32,29 @@ namespace Nexoterra.World
   {
    inventory.owned.Clear();inventory.goldenOwned.Clear();inventory.equipped=new[]{-1,-1,-1,-1,-1,-1};
    yield return null;Ready=true;if(pending==null)inventory.Add("Infierno");
-   if(pending!=null){var data=pending;pending=null;Apply(data);if(pendingEntrance){pendingEntrance=false;player.Teleport(player.spawn);health.Restore(health.maxHealth);}Resume();}
-   else if(startNew){startNew=false;Resume();}else Resume();
+   if(pending!=null){var data=pending;pending=null;Apply(data);if(pendingEntrance){pendingEntrance=false;player.Teleport(player.spawn);health.Restore(health.maxHealth);}autosave=!ArenaSession.Current;Resume();}
+   else if(startNew){startNew=false;autosave=!ArenaSession.Current;Resume();}else Resume();
+   lastSignature=InventorySignature();
   }
   void OnDestroy(){if(Current==this){Current=null;Time.timeScale=1;}}
+  // Autosave: slugs, slot order, dark water and food are written as soon as they change, so a level
+  // can be replayed (or the game closed) without losing what was collected. Only for sessions that
+  // came from the save (campaign load / new game) or from a multiplayer arena that loaded it.
+  bool autosave;string lastSignature;float autosaveCheckAt;
+  public void EnableArenaAutosave(){autosave=true;lastSignature=InventorySignature();}
+  string InventorySignature(){
+   if(!inventory)return "";
+   return string.Join("|",inventory.owned)+"#"+string.Join("",inventory.goldenOwned.Select(g=>g?"1":"0"))+"#"+string.Join(",",inventory.equipped)+"#"+inventory.selected+"#"+inventory.darkWater+"#"+(player&&!ArenaSession.Current?player.food:0);
+  }
+  void Autosave(){
+   if(!autosave||!Ready||!started||Time.unscaledTime<autosaveCheckAt)return;
+   autosaveCheckAt=Time.unscaledTime+.75f;
+   string signature=InventorySignature();if(signature==lastSignature)return;
+   lastSignature=signature;SaveInventory();
+  }
   void Update()
   {
+   Autosave();
    if(!NexoInput.Pause&&(Keyboard.current==null||!Keyboard.current.escapeKey.wasPressedThisFrame))return;
    var emotes=GetComponent<PlayerEmotes>();if(emotes&&emotes.IsOpen){emotes.Cancel();return;}
    if(inventory.IsOpen){inventory.SetOpen(false);return;}
@@ -81,7 +98,7 @@ namespace Nexoterra.World
    var owned=source.owned??new List<string>();if(owned.Count==0)owned.Add("Infierno");
    var equipped=source.equipped!=null&&source.equipped.Length==6?(int[])source.equipped.Clone():new[]{-1,-1,-1,-1,-1,-1};
    if(!hadSave&&!equipped.Any(i=>i>=0))for(int i=0;i<Mathf.Min(6,owned.Count);i++)equipped[i]=i;
-   pending=new Data{scene=CampaignLevel.Scenes[index],campaignRevision=CampaignLevel.Revision,owned=new List<string>(owned),goldenOwned=source.goldenOwned,equipped=equipped,selected=Mathf.Clamp(source.selected,0,5),food=source.food,boss=0,health=100,returnedElementals=source.returnedElementals??new bool[5],campaignComplete=source.campaignComplete,completedLevels=CopyCompletedLevels(source.completedLevels)};
+   pending=new Data{scene=CampaignLevel.Scenes[index],campaignRevision=CampaignLevel.Revision,owned=new List<string>(owned),goldenOwned=source.goldenOwned,equipped=equipped,selected=Mathf.Clamp(source.selected,0,5),food=source.food,darkWater=Mathf.Max(0,source.darkWater),boss=0,health=100,returnedElementals=source.returnedElementals??new bool[5],campaignComplete=source.campaignComplete,completedLevels=CopyCompletedLevels(source.completedLevels)};
    startNew=false;pendingEntrance=true;FrontEndMenu.Load(pending.scene);
   }
   static Data ReadSave(string path)
@@ -147,7 +164,7 @@ namespace Nexoterra.World
     var unlocked=JsonUtility.FromJson<Data>(File.ReadAllText(CollectionPath));
     if(unlocked?.owned!=null){if(data.owned==null)data.owned=new List<string>();var gold=data.goldenOwned?.ToList()??new List<bool>();while(gold.Count<data.owned.Count)gold.Add(false);for(int i=0;i<unlocked.owned.Count;i++){var id=unlocked.owned[i];if(string.IsNullOrEmpty(id))continue;int existing=data.owned.FindIndex(s=>SlugCatalog.BaseSpecies(s)==SlugCatalog.BaseSpecies(id));bool isGold=unlocked.goldenOwned!=null&&i<unlocked.goldenOwned.Length&&unlocked.goldenOwned[i];if(existing>=0)gold[existing]|=isGold;else{data.owned.Add(id);gold.Add(isGold);}}data.goldenOwned=gold.ToArray();}
    }
-   if(data.owned==null)data.owned=new List<string>();if(data.goldenOwned==null)data.goldenOwned=new bool[data.owned.Count];if(!data.owned.Contains("Infierno")){data.owned.Insert(0,"Infierno");data.goldenOwned=data.goldenOwned.Prepend(false).ToArray();}return data;
+   if(data.owned==null)data.owned=new List<string>();if(data.goldenOwned==null)data.goldenOwned=new bool[data.owned.Count];if(!data.owned.Any(id=>!string.IsNullOrEmpty(id)&&SlugCatalog.BaseSpecies(id)=="Infierno")){data.owned.Insert(0,"Infierno");data.goldenOwned=data.goldenOwned.Prepend(false).ToArray();}return data;
   }
   public static void RememberSpecies(string id,bool golden=false){
    if(ArenaSession.Current)return;
@@ -158,8 +175,14 @@ namespace Nexoterra.World
    }catch(Exception e){Debug.LogWarning("No se pudo conservar la colección: "+e.Message);}
   }
   public void SaveInventory(){
-   if(ArenaSession.Current||!started)return;
-   try{var data=File.Exists(SavePath)?ReadSave(SavePath):Capture();data.owned=new List<string>(inventory.owned);data.goldenOwned=inventory.goldenOwned.ToArray();data.equipped=(int[])inventory.equipped.Clone();data.selected=inventory.selected;data.food=player.food;data.completedLevels=CopyCompletedLevels(CompletedLevels);data.campaignComplete=CampaignComplete;data.returnedElementals=(bool[])ReturnedElementals.Clone();Directory.CreateDirectory(Application.persistentDataPath);string temp=SavePath+".tmp";File.WriteAllText(temp,JsonUtility.ToJson(data,true));if(File.Exists(SavePath))File.Replace(temp,SavePath,SavePath+".bak");else File.Move(temp,SavePath);}
+   if(!started)return;
+   bool arena=ArenaSession.Current;
+   // In the arena only the collection (slugs, order, dark water) is written back to an existing save;
+   // the story point, food and level progress stay as the campaign left them.
+   if(arena&&(!autosave||!File.Exists(SavePath)))return;
+   try{var data=File.Exists(SavePath)?ReadSave(SavePath):Capture();data.owned=new List<string>(inventory.owned);data.goldenOwned=inventory.goldenOwned.ToArray();data.equipped=(int[])inventory.equipped.Clone();data.selected=inventory.selected;data.darkWater=Mathf.Max(0,inventory.darkWater);
+    if(!arena){data.food=player.food;data.completedLevels=CopyCompletedLevels(CompletedLevels);data.campaignComplete=CampaignComplete;data.returnedElementals=(bool[])ReturnedElementals.Clone();}
+    lastSignature=InventorySignature();Directory.CreateDirectory(Application.persistentDataPath);string temp=SavePath+".tmp";File.WriteAllText(temp,JsonUtility.ToJson(data,true));if(File.Exists(SavePath))File.Replace(temp,SavePath,SavePath+".bak");else File.Move(temp,SavePath);}
    catch(Exception e){Debug.LogWarning("No se pudo guardar la colección: "+e.Message);}
   }
   public void SaveGame()

@@ -1,6 +1,6 @@
 PASS Babosas salvajes del mismo tamaño (0.30-0.35 m)
 PASS Babosa soltada con G
-PASS Babosa sigue dentro del radio (14.0 m)
+PASS Babosa sigue dentro del radio (13.8 m)
 PASS Babosa vuelve al inventario con G
 PASS Disparo malvado cuesta exactamente 5 PV
 PASS Impulso de viento Tornado
@@ -28,12 +28,12 @@ PASS Tornado blanco/gris
 PASS Babosa teledirigida alcanza al objetivo
 PASS Menú de pausa abre y libera cursor
 PASS Anfitrión IP abre arena, ciclo 0
-INFO Misma red: 10.254.2.28:17877. Para Internet abre el puerto UDP 17877 en el router o usa INTERNET · CÓDIGO. (El router no respondió a UPnP.)
+INFO Misma red: 192.168.1.12:17877. Para Internet abre el puerto UDP 17877 en el router o usa INTERNET · CÓDIGO. (El router no respondió a UPnP.)
 PASS La arena tiene menú de sesión
 PASS Pausa online sin detener red
 PASS Salir al menú limpia la sala, ciclo 0
 PASS Anfitrión IP abre arena, ciclo 1
-INFO Misma red: 10.254.2.28:17878. Para Internet abre el puerto UDP 17878 en el router o usa INTERNET · CÓDIGO. (El router no respondió a UPnP.)
+INFO Misma red: 192.168.1.12:17878. Para Internet abre el puerto UDP 17878 en el router o usa INTERNET · CÓDIGO. (El router no respondió a UPnP.)
 PASS La arena tiene menú de sesión
 PASS Pausa online sin detener red
 PASS Salir al menú limpia la sala, ciclo 1

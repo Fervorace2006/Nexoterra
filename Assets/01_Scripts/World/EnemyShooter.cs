@@ -53,8 +53,8 @@ namespace Nexoterra.World
    if(Time.time>=groundCheckAt){groundCheckAt=Time.time+.25f;SnapToGround();}
    if(health.IsDead){deadTime+=Time.deltaTime;if(!boss&&!campaignMember&&deadTime>=respawnSeconds){Vector3 spawn=FindFreeSpawn(home);motor.enabled=false;transform.position=spawn;motor.enabled=true;home=spawn;health.Revive();deadTime=0;SnapToGround();}return;}
    Vector3 move=Vector3.zero;bool evading=native&&native.IsDodging;
-   // Reload is only lost to freeze, shock or a knockdown; walking or rolling keeps it going.
-   if(reloadUntil>0&&(health.IsKnockedDown||!health.CanShoot)){reloadUntil=0;if(native)native.CancelReload();}
+   // Reload is lost to freeze, shock, a knockdown or a dodge (it restarts from zero afterwards); walking keeps it going.
+   if(reloadUntil>0&&(health.IsKnockedDown||!health.CanShoot||evading)){reloadUntil=0;if(native)native.CancelReload();}
    if(target&&health.CanAct&&!target.IsDead)
    {
     float distance=Vector3.Distance(transform.position,target.transform.position);
@@ -68,7 +68,7 @@ namespace Nexoterra.World
      if(!evading&&health.CanMove)move=CombatDirection(forward.normalized,distance)*speed*(tactic==Tactic.Retreat?1.5f:1.8f)*health.SpeedMultiplier;
     }
     else if(!evading&&health.CanMove)move=PatrolVelocity();
-    if(!loaded&&reloadUntil==0&&health.CanShoot&&engaged){reloadUntil=Time.time+1.67f;if(native)native.Reload();}
+    if(!loaded&&reloadUntil==0&&health.CanShoot&&engaged&&!evading){reloadUntil=Time.time+1.67f;if(native)native.Reload();}
     if(reloadUntil>0&&Time.time>=reloadUntil){loaded=true;reloadUntil=0;}
     if(loaded&&!evading&&health.CanShoot&&engaged&&distance<attackRange&&forward.sqrMagnitude>.05f&&Quaternion.Angle(transform.rotation,Quaternion.LookRotation(forward))<8f&&Time.time>=fireAt)
     {
