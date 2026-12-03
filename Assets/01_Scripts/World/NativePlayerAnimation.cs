@@ -21,8 +21,9 @@ namespace Nexoterra.World
   public Vector3 weaponSocketOffset=new Vector3(0,-.025f,.04f);
   public float AimWeight {get;private set;}
   public bool IsReloading=>reloadRemaining>0;
-  bool loaded;string loadedSpecies;
-  public bool IsLoaded {get{var inventory=GetComponent<SlugInventory>();var selected=inventory?inventory.SelectedDefinition():null;return loaded&&selected!=null&&selected.id==loadedSpecies&&!inventory.IsBusy(selected.id);}}
+  // Each species keeps its own loaded state, so switching slots never forces a new reload.
+  readonly System.Collections.Generic.HashSet<string> loadedSet=new System.Collections.Generic.HashSet<string>();string reloadingSpecies,lastSelected;
+  public bool IsLoaded {get{var inventory=GetComponent<SlugInventory>();var selected=inventory?inventory.SelectedDefinition():null;return selected!=null&&loadedSet.Contains(selected.id)&&!inventory.IsBusy(selected.id);}}
   Vector3 weaponScale;Transform weaponSocket;
   NexoterraThirdPerson player;CharacterController motor;PlayerHealth health;PlayerAbilities abilities;
   bool wasAirborne;float landRemaining,airTime,jumpWeight;string jumpState;
@@ -33,7 +34,7 @@ namespace Nexoterra.World
    if(IsReloading||IsLoaded)return;
    var inventory=GetComponent<SlugInventory>();var selected=inventory?inventory.SelectedDefinition():null;
    if(selected==null||inventory.IsBusy(selected.id))return;
-   loadedSpecies=selected.id;loaded=false;reloadRemaining=Mathf.Max(.1f,duration);shootRemaining=0;
+   reloadingSpecies=selected.id;reloadRemaining=Mathf.Max(.1f,duration);shootRemaining=0;
    // Manual and automatic reloads share this validated entry point, so the sound plays once
    // regardless of whether the player is standing, walking, or running.
    upperState=null;NexoAudio.Play("slug_reload",.85f,.025f);
@@ -48,7 +49,7 @@ namespace Nexoterra.World
    if((health&&health.IsDead)||(controls&&!controls.CanShoot)||(abilities&&abilities.IsDodging))return false;
    var driver=GetComponent<PlayerAnimationDriver>();BeginReload(driver?driver.reloadDuration:reloadDuration);return IsReloading;
   }
-  public void PlayShot(){loaded=false;shootRemaining=shootDuration;reloadRemaining=0;}
+  public void PlayShot(){var inventory=GetComponent<SlugInventory>();var selected=inventory?inventory.SelectedDefinition():null;if(selected!=null)loadedSet.Remove(selected.id);shootRemaining=shootDuration;}
   void Update()
   {
    if(!player||!player.male||!player.female)return;
@@ -83,14 +84,18 @@ namespace Nexoterra.World
     current.SetLayerWeight(jumpLayer,jumpWeight);
    }
    bool aim=!dancing&&knockdown==null&&!GameSession.Blocked&&!dead&&!roll&&(Mouse.current!=null&&Mouse.current.rightButton.isPressed||NexoInput.Aim)&&Cursor.lockState==CursorLockMode.Locked&&!(GetComponent<SlugInventory>()&&GetComponent<SlugInventory>().IsOpen);
-   // Freeze and shock pause an ongoing reload (the web does not).
-   if(effects&&!effects.CanShoot&&reloadRemaining>0)reloadRemaining+=Time.deltaTime;
-   if(reloadRemaining>0 && reloadRemaining<=Time.deltaTime)loaded=true;
+   // A reload keeps going (rolling, walking, switching slots) unless frozen, electrocuted or knocked down
+   // (Carnero, Armashelt, Demoledora) — those cancel it. The web only holds the feet.
+   if(reloadRemaining>0&&(dead||knockdown!=null||(effects&&!effects.CanShoot))){reloadRemaining=0;upperState=null;}
+   if(reloadRemaining>0 && reloadRemaining<=Time.deltaTime&&reloadingSpecies!=null)loadedSet.Add(reloadingSpecies);
    reloadRemaining=Mathf.Max(0,reloadRemaining-Time.deltaTime);shootRemaining=Mathf.Max(0,shootRemaining-Time.deltaTime);
    TryAutoReload(GameplayOptions.AutoReload);
    AimWeight=Mathf.MoveTowards(AimWeight,aim?1:0,Time.deltaTime/.2f);
    if(dancing)AimWeight=0;
-   if(roll||dead||knockdown!=null){AimWeight=0;reloadRemaining=shootRemaining=0;}
+   if(roll||dead||knockdown!=null){AimWeight=0;shootRemaining=0;}
+   // Switching to a slot that is already loaded: short "ready" click instead of a reload.
+   {var inv=GetComponent<SlugInventory>();var sel=inv?inv.SelectedDefinition():null;string id=sel!=null?sel.id:null;
+    if(id!=lastSelected){if(lastSelected!=null&&id!=null&&IsLoaded)NexoAudio.Play("slug_ready",.9f,.03f);lastSelected=id;}}
    int layer=current.GetLayerIndex("AimUpperBody");
    if(layer>=0){bool overridePose=reloadRemaining>0||shootRemaining>0;current.SetLayerWeight(layer,Mathf.Max(AimWeight,overridePose?1:0));
     string upper=reloadRemaining>0?"ReloadUpper":shootRemaining>0?"ShootUpper":aim?"AimPose":null;

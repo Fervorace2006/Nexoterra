@@ -11,7 +11,7 @@ namespace Nexoterra.World
   float strideYaw,animationMotionSpeed;
   EnemyShooter ai;EnemyCombatant health;CharacterController motor;string state;float dodge,ready,reloadRemaining;Vector3 direction;
   public bool IsDodging=>dodge>0;
-  string pending;float pendingSince;float nextThreatScan;
+  string pending;float pendingSince;Vector3 travelDir;float nextThreatScan;
   void Start()
   {
    ai=GetComponent<EnemyShooter>();health=GetComponent<EnemyCombatant>();motor=GetComponent<CharacterController>();
@@ -20,6 +20,7 @@ namespace Nexoterra.World
    if(animator&&animator.isHuman){hips=animator.GetBoneTransform(HumanBodyBones.Hips);spine=animator.GetBoneTransform(HumanBodyBones.Spine);}
    AttachWeapon();
   }
+  public void CancelReload(){reloadRemaining=0;if(!animator)return;int upper=animator.GetLayerIndex("AimUpperBody");if(upper>=0)animator.CrossFadeInFixedTime("AimPose",.1f,upper);}
   public void Reload(){reloadRemaining=1.67f;if(!animator)return;int layer=animator.GetLayerIndex("AimUpperBody");if(layer>=0){animator.SetLayerWeight(layer,1);animator.CrossFadeInFixedTime("ReloadUpper",.09f,layer);}}
   void Update()
   {
@@ -47,17 +48,20 @@ namespace Nexoterra.World
    float desiredYaw=0;
    if(ai.IsPursuing && !resistingWind && animationMotionSpeed>.12f)
    {
-    Vector3 local=transform.InverseTransformDirection(ai.MotionVelocity.normalized);
+    // Low-pass the travel direction: hits, knockback and tactic changes made it jump frame to frame.
+    var v=ai.MotionVelocity;v.y=0;if(v.sqrMagnitude>.04f)travelDir=Vector3.Slerp(travelDir.sqrMagnitude>.01f?travelDir:v.normalized,v.normalized,1-Mathf.Exp(-6f*Time.deltaTime));
+    Vector3 local=transform.InverseTransformDirection(travelDir.sqrMagnitude>.01f?travelDir.normalized:transform.forward);
     if(local.z<-.32f)backpedalling=true;
     else if(local.z>-.08f)backpedalling=false;
     if(backpedalling){movement="WalkBack";local=-local;}
-    desiredYaw=Mathf.Atan2(local.x,local.z)*Mathf.Rad2Deg;
+    desiredYaw=Mathf.Clamp(Mathf.Atan2(local.x,local.z)*Mathf.Rad2Deg,-70f,70f);
    }
    else backpedalling=false;
    string knockdown=health.Controls?health.Controls.KnockdownPose:null;
    string next=health.IsDead?"Death":knockdown!=null?knockdown:incapacitated?"Idle":IsDodging?(Vector3.Dot(direction,transform.right)<0?"RollLeft":"RollRight"):movement;
    bool stepping=next=="Walk"||next=="WalkBack"||next=="Run";
-   strideYaw=ai.IsPursuing&&stepping?Mathf.MoveTowardsAngle(strideYaw,desiredYaw,540f*Time.deltaTime):0;
+   // Ease the hip twist in and out (never snap), so stops and hits do not jerk the body.
+   strideYaw=Mathf.MoveTowardsAngle(strideYaw,ai.IsPursuing&&stepping&&!health.IsDead?desiredYaw:0,240f*Time.deltaTime);
    aimWeight=Mathf.MoveTowards(aimWeight,ai.IsAiming&&!health.IsDead&&!incapacitated&&!IsDodging?1:0,Time.deltaTime/.2f);int aimLayer=animator.GetLayerIndex("AimUpperBody");if(aimLayer>=0)animator.SetLayerWeight(aimLayer,incapacitated?0:Mathf.Max(aimWeight,reloadRemaining>0?1:0));
    // Hysteresis: Idle/Walk/Run/WalkBack must hold for 0.18 s before switching, so speed noise
    // (steering, slopes) does not restart the clip every few frames and make the walk stutter.
