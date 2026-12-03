@@ -336,19 +336,22 @@ namespace Nexoterra.World
   // Slug slot: painted canister (teal = occupied, steel = empty) with a round number socket below.
   public static void SlugCanister(Rect r,SlugDefinition d,bool selected,int number,float alpha=1,string label=null,bool golden=false)
   {
-   float labelH=label!=null?18:0,socket=Mathf.Min(28,r.width*.42f);
+   // Two-line labels (e.g. "Tazerling malvada") get room instead of being clipped.
+   bool twoLines=label!=null&&label.Length>11;float labelH=label!=null?(twoLines?28:18):0,socket=Mathf.Min(28,r.width*.42f);
    float h=Mathf.Min(r.height-labelH-socket*.55f,r.width*1.15f),w=h/1.15f;
    var tube=new Rect(r.center.x-w/2,r.y,w,h);
    if(selected)Round(new Rect(tube.x-3,tube.y-3,tube.width+6,tube.height+6),new Color(1,.65f,.2f,.35f),10);
-   DrawKit(tube,d!=null||selected?"Canister_Full":"Canister_Empty");
-   var glass=new Rect(tube.x+tube.width*.14f,tube.y+tube.height*.2f,tube.width*.72f,tube.height*.6f);
+   bool evil=d!=null&&d.id.StartsWith("Malvada_");
+   DrawKit(tube,evil?"Canister_Malvada":d!=null||selected?"Canister_Full":"Canister_Empty");   // evil slugs: red glass
+   // Portrait centred in the glass (glass spans 13–87 % of the sprite height).
+   var glass=new Rect(tube.x+tube.width*.13f,tube.y+tube.height*.19f,tube.width*.74f,tube.height*.62f);
    if(d!=null)Portrait(glass,d.portrait,golden?new Color(1f,.67f,.12f):Accent(d),alpha,golden);
    else Write(glass,"+",20,new Color(.6f,.75f,.8f,.7f),TextAnchor.MiddleCenter,true);
-   if(golden)Write(new Rect(glass.x+1,glass.y,16,14),"★",11,new Color(1f,.78f,.22f),TextAnchor.MiddleCenter,true);if(d!=null&&d.IsElemental)Write(new Rect(glass.xMax-14,glass.y,14,14),"E",10,Accent(d),TextAnchor.MiddleCenter,true);
+   if(golden)Write(new Rect(glass.x+1,glass.y,16,14),"★",11,new Color(1f,.78f,.22f),TextAnchor.MiddleCenter,true);if(d!=null&&d.IsElemental)Write(new Rect(glass.xMax-13,glass.y-2,14,14),"E",10,Accent(d),TextAnchor.MiddleCenter,true);
    var sock=new Rect(r.center.x-socket/2,tube.yMax-socket*.45f,socket,socket);
    DrawKit(sock,selected?"Socket_Orange":"Socket_Grey");
    if(number>0)Write(sock,number.ToString(),Mathf.RoundToInt(socket*.42f),selected?new Color(.15f,.07f,0):Text,TextAnchor.MiddleCenter,true);
-   if(label!=null)Write(new Rect(r.x-4,r.yMax-labelH,r.width+8,labelH),label,11,d!=null?Text:Muted,TextAnchor.MiddleCenter);
+   if(label!=null)Write(new Rect(r.center.x-60,r.yMax-labelH,120,labelH),label,11,d!=null?Text:Muted,TextAnchor.MiddleCenter);
   }
   // ---- Content helpers ----
   static Texture2D glow;

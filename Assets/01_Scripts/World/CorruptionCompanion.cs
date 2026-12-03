@@ -40,12 +40,17 @@ namespace Nexoterra.World {
   public void CollectWater(){if(!TryCollectWater())player.Notify("Acércate al agua carmesí y pulsa K");}
   public void Corrupt(){if(!companion||companion.changing||companion.IsRecalling)return;if(Vector3.Distance(transform.position,companion.transform.position)>3f){player.Notify("Acércate a la babosa para transformarla");return;}var id=companion.Species;if(id.StartsWith("Malvada_")){player.Notify("Esta babosa ya es malvada");return;}if(id=="Elemental_Energia"||inventory.catalog.Find("Malvada_"+id)==null){player.Notify("Esta especie no tiene versión malvada disponible");return;}if(inventory.darkWater<=0){player.Notify(NexoInput.UsingGamepad?"Recoge agua oscura con X":"Recoge agua oscura con K");return;}inventory.darkWater--;companion.Change("Malvada_"+id);}
   // Dark-water panel shown beside the backpack, with key caps for K / G / J.
+  static Texture2D waterIcon;
   void OnGUI(){
    if(GameSession.Blocked||!inventory.IsOpen)return;var before=GUI.matrix;NexoHud.Scale();
    var panel=new Rect(8,34,156,262);NexoUi.Panel(panel);var inner=new Rect(panel.x+6,panel.y+6,panel.width-12,panel.height-12);
    NexoHud.Label(new Rect(inner.x,inner.y+6,inner.width,16),"AGUA OSCURA",11,NexoHud.Cyan,TextAnchor.MiddleCenter);
-   NexoHud.Shadowed(new Rect(inner.x,inner.y+22,inner.width,34),inventory.darkWater.ToString(),26,Color.white,TextAnchor.MiddleCenter);
-    float x;if(NexoInput.UsingGamepad){NexoHud.GamepadCap(inner.x+8,inner.y+66,NexoInput.Binding(NexoInput.Act.Interact));x=inner.x+48;}else x=NexoHud.KeyCap(inner.x+8,inner.y+66,"K");NexoHud.Label(new Rect(x+6,inner.y+62,inner.width-(x-inner.x)-8,34),"recolectar cerca del lago",11,NexoUi.Muted);
+   // Icon + count centred together.
+   if(!waterIcon)waterIcon=Resources.Load<Texture2D>("Nexoterra/UI/Icons/Icono_AguaOscura");
+   string count=inventory.darkWater.ToString();float group=30+6+count.Length*16;float gx=inner.center.x-group/2;
+   if(waterIcon)GUI.DrawTexture(new Rect(gx,inner.y+24,30,30),waterIcon,ScaleMode.ScaleToFit,true);
+   NexoHud.Shadowed(new Rect(gx+36,inner.y+22,count.Length*16+4,34),count,26,Color.white,TextAnchor.MiddleLeft);
+    float x;if(NexoInput.UsingGamepad){NexoHud.GamepadCap(inner.x+8,inner.y+66,NexoInput.Binding(NexoInput.Act.Interact));x=inner.x+48;}else x=NexoHud.KeyCap(inner.x+8,inner.y+66,"K");NexoHud.Label(new Rect(x+6,inner.y+62,inner.width-(x-inner.x)-8,34),"junto al agua carmesí",11,NexoUi.Muted);
    var release=new Rect(inner.x+4,inner.y+108,inner.width-8,56);if(NexoUi.Button(release,""))Release();
     if(NexoInput.UsingGamepad){NexoHud.GamepadCap(release.x+8,release.y+15,NexoInput.Binding(NexoInput.Act.Companion));x=release.x+48;}else x=NexoHud.KeyCap(release.x+8,release.y+15,"G");NexoHud.Label(new Rect(x+6,release.y,release.xMax-x-8,release.height),(companion?"Llamar":"Soltar")+"\nseleccionada",12,NexoUi.Text,TextAnchor.MiddleLeft);
    var convert=new Rect(inner.x+4,inner.y+172,inner.width-8,56);if(NexoUi.Button(convert,""))Corrupt();
