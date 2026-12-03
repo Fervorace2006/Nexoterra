@@ -22,8 +22,9 @@ namespace Nexoterra.World
   public float AimWeight {get;private set;}
   public bool IsReloading=>reloadRemaining>0;
   // Each species keeps its own loaded state, so switching slots never forces a new reload.
-  readonly System.Collections.Generic.HashSet<string> loadedSet=new System.Collections.Generic.HashSet<string>();string reloadingSpecies,lastSelected;
-  public bool IsLoaded {get{var inventory=GetComponent<SlugInventory>();var selected=inventory?inventory.SelectedDefinition():null;return selected!=null&&loadedSet.Contains(selected.id)&&!inventory.IsBusy(selected.id);}}
+  // The blaster holds ONE load: once loaded (with any slug) it stays loaded until fired, whatever slot you switch to.
+  bool gunLoaded;string reloadingSpecies,lastSelected;
+  public bool IsLoaded {get{var inventory=GetComponent<SlugInventory>();var selected=inventory?inventory.SelectedDefinition():null;return gunLoaded&&selected!=null&&!inventory.IsBusy(selected.id);}}
   Vector3 weaponScale;Transform weaponSocket;
   NexoterraThirdPerson player;CharacterController motor;PlayerHealth health;PlayerAbilities abilities;
   bool wasAirborne;float landRemaining,airTime,jumpWeight;string jumpState;
@@ -49,7 +50,7 @@ namespace Nexoterra.World
    if((health&&health.IsDead)||(controls&&!controls.CanShoot)||(abilities&&abilities.IsDodging))return false;
    var driver=GetComponent<PlayerAnimationDriver>();BeginReload(driver?driver.reloadDuration:reloadDuration);return IsReloading;
   }
-  public void PlayShot(){var inventory=GetComponent<SlugInventory>();var selected=inventory?inventory.SelectedDefinition():null;if(selected!=null)loadedSet.Remove(selected.id);shootRemaining=shootDuration;}
+  public void PlayShot(){var inventory=GetComponent<SlugInventory>();var selected=inventory?inventory.SelectedDefinition():null;gunLoaded=false;shootRemaining=shootDuration;}
   void Update()
   {
    if(!player||!player.male||!player.female)return;
@@ -87,7 +88,7 @@ namespace Nexoterra.World
    // A reload keeps going (rolling, walking, switching slots) unless frozen, electrocuted or knocked down
    // (Carnero, Armashelt, Demoledora) — those cancel it. The web only holds the feet.
    if(reloadRemaining>0&&(dead||knockdown!=null||(effects&&!effects.CanShoot))){reloadRemaining=0;upperState=null;}
-   if(reloadRemaining>0 && reloadRemaining<=Time.deltaTime&&reloadingSpecies!=null)loadedSet.Add(reloadingSpecies);
+   if(reloadRemaining>0 && reloadRemaining<=Time.deltaTime&&reloadingSpecies!=null)gunLoaded=true;
    reloadRemaining=Mathf.Max(0,reloadRemaining-Time.deltaTime);shootRemaining=Mathf.Max(0,shootRemaining-Time.deltaTime);
    TryAutoReload(GameplayOptions.AutoReload);
    AimWeight=Mathf.MoveTowards(AimWeight,aim?1:0,Time.deltaTime/.2f);
@@ -96,7 +97,8 @@ namespace Nexoterra.World
    // Slot change: a loaded slug stays loaded until it is fired; firing always requires a new reload.
    {var inv=GetComponent<SlugInventory>();var sel=inv?inv.SelectedDefinition():null;string id=sel!=null?sel.id:null;
     // Leaving a loaded (not yet fired) slug, or arriving at one, plays the slot-change click: the load is kept.
-    if(id!=lastSelected){if(lastSelected!=null&&id!=null&&(loadedSet.Contains(lastSelected)||IsLoaded))NexoAudio.Play("slug_ready",.9f,.03f);lastSelected=id;}}
+    // Loaded and not fired: switching only plays the slot-change click (no reload). Empty: the reload sound handles it.
+    if(id!=lastSelected){if(lastSelected!=null&&id!=null&&gunLoaded)NexoAudio.Play("slug_ready",.9f,.03f);lastSelected=id;}}
    int layer=current.GetLayerIndex("AimUpperBody");
    if(layer>=0){bool overridePose=reloadRemaining>0||shootRemaining>0;current.SetLayerWeight(layer,Mathf.Max(AimWeight,overridePose?1:0));
     string upper=reloadRemaining>0?"ReloadUpper":shootRemaining>0?"ShootUpper":aim?"AimPose":null;
