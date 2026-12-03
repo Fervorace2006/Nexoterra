@@ -20,10 +20,13 @@ namespace Nexoterra.World {
   float collectAt;
   void Awake(){inventory=GetComponent<SlugInventory>();player=GetComponent<NexoterraThirdPerson>();}
   void Update(){if(companions.Count>0){if(!rangeRing)rangeRing=HealingRadiusVisual.Ring(transform,followRadius,new Color(.2f,.8f,1,.45f));HealingRadiusVisual.Resize(rangeRing,followRadius);}else if(rangeRing)Destroy(rangeRing.gameObject);if(GameSession.Blocked||inventory.IsOpen)return;var k=Keyboard.current;if(NexoInput.Companion)Release();if(NexoInput.Corrupt)Corrupt();if(k==null)return;if(k.gKey.wasPressedThisFrame)Release();if(k.kKey.wasPressedThisFrame)CollectWater();if(k.jKey.wasPressedThisFrame)Corrupt();}
-  public void Release(){if(companion&&companion.changing){player.Notify("Espera a que termine la transformación");return;}if(companion){Recall();return;}var d=inventory.SelectedDefinition();if(d==null||inventory.IsBusy(d.id)){player.Notify("Espera a que regrese la babosa");return;}int index=inventory.equipped[inventory.selected];var go=new GameObject("Compañera suelta");Vector3 point=transform.position;
-   // Keep the player's horizontal position and place the slug on the ground at their feet.
-   if(Physics.Raycast(point+Vector3.up*.25f,Vector3.down,out var ground,2f,SlugHop.WorldMask,QueryTriggerInteraction.Ignore))
-    point.y=ground.point.y;
+  public void Release(){if(companion&&companion.changing){player.Notify("Espera a que termine la transformación");return;}if(companion){Recall();return;}var d=inventory.SelectedDefinition();if(d==null||inventory.SelectedBusy){player.Notify("Espera a que regrese la babosa");return;}int index=inventory.equipped[inventory.selected];var go=new GameObject("Compañera suelta");
+   // Appear at the player's side (right, a little ahead), not under the feet; fall back to the left if blocked.
+   var facing=player.visuals?player.visuals:transform;Vector3 right=Vector3.ProjectOnPlane(facing.right,Vector3.up).normalized,fwd=Vector3.ProjectOnPlane(facing.forward,Vector3.up).normalized;
+   Vector3 point=transform.position+right*1.1f+fwd*.35f;
+   if(Physics.Linecast(transform.position+Vector3.up*.5f,point+Vector3.up*.5f,SlugHop.WorldMask,QueryTriggerInteraction.Ignore))point=transform.position-right*1.1f+fwd*.35f;
+   foreach(var ground in System.Linq.Enumerable.OrderBy(Physics.RaycastAll(point+Vector3.up*2f,Vector3.down,5f,SlugHop.WorldMask,QueryTriggerInteraction.Ignore),h=>h.distance))
+   {if(ground.collider.transform.IsChildOf(transform))continue;point.y=ground.point.y;break;}
    go.transform.position=point;var released=go.AddComponent<LooseSlug>();companions[index]=released;released.Initialize(inventory,index);SlugAmbientSoundManager.PlayOnRelease(released.transform);player.Notify(NexoInput.UsingGamepad?NexoInput.ButtonName(NexoInput.Binding(NexoInput.Act.Companion))+" llamar · "+NexoInput.ButtonName(NexoInput.Binding(NexoInput.Act.Corrupt))+" convertir":"G: llamar esta babosa · J: convertir con agua oscura");}
   public void Recall(){
    if(!companion)return;
