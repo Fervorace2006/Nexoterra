@@ -14,6 +14,7 @@ namespace Nexoterra.World {
    if(!inventory||inventory.selected<0||inventory.selected>=inventory.equipped.Length)return null;
    return companions.TryGetValue(inventory.equipped[inventory.selected],out var slug)?slug:null;
   }}
+  public bool LooseOwnedIndex(int ownedIndex)=>companions.TryGetValue(ownedIndex,out var s)&&s;
   public bool IsLoose(string species){foreach(var slug in companions.Values)if(slug&&slug.Species==species)return true;return false;}
   void OnDestroy(){foreach(var slug in companions.Values)if(slug)Destroy(slug.gameObject);}
   float collectAt;

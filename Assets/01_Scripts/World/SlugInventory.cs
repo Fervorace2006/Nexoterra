@@ -35,9 +35,20 @@ namespace Nexoterra.World
         readonly RaycastHit[] targetHits=new RaycastHit[32];
         public bool IsBusy(string species)=>travelling.Values.Any(s=>s&&s.Species==species)||(GetComponent<CorruptionCompanion>()&&GetComponent<CorruptionCompanion>().IsLoose(species));
         public SlugProjectile Travelling(string species)=>travelling.Values.FirstOrDefault(s=>s&&s.Species==species);
+        // Each owned copy is tracked on its own (key "o<ownedIndex>"), so identical slugs never share a return bar.
+        static string OwnedKey(int ownedIndex)=>"o"+ownedIndex;
+        public SlugProjectile TravellingOwned(int ownedIndex)=>ownedIndex>=0&&travelling.TryGetValue(OwnedKey(ownedIndex),out var s)&&s?s:null;
+        public bool IsOwnedBusy(int ownedIndex)
+        {
+            if(ownedIndex<0||ownedIndex>=owned.Count)return false;if(TravellingOwned(ownedIndex))return true;
+            var companion=GetComponent<CorruptionCompanion>();return companion&&companion.LooseOwnedIndex(ownedIndex);
+        }
+        public bool SelectedBusy=>selected>=0&&selected<equipped.Length&&IsOwnedBusy(equipped[selected]);
         public void ChangeTravellingSpecies(string previous,string next,SlugProjectile slug)
         {
             if(!travelling.Values.Contains(slug))return;
+            var key=travelling.FirstOrDefault(pair=>pair.Value==slug).Key;
+            if(key!=null&&key.StartsWith("o")&&int.TryParse(key.Substring(1),out int idx)&&idx<owned.Count){owned[idx]=next;return;}
             int index=owned.IndexOf(previous);if(index>=0)owned[index]=next;
             RemoveTravelling(slug);travelling[next+"#"+Guid.NewGuid().ToString("N")]=slug;
         }
@@ -125,12 +136,12 @@ namespace Nexoterra.World
             if(GameSession.Blocked||IsOpen||!muzzle)return null;
             var definition=SelectedDefinition();
             if(definition==null){Status="Selecciona una babosa equipada (1–6).";return null;}
-            if(IsBusy(definition.id)){Status=definition.displayName+" todavía está fuera. Espera a que regrese.";return null;}
+            if(SelectedBusy){Status=definition.displayName+" todavía está fuera. Espera a que regrese.";return null;}
             if(!definition.normal||!definition.transformed){Status="Falta el modelo de esta especie.";return null;}
             var go=new GameObject("Disparo · "+definition.id);go.layer=2;go.transform.position=muzzle.position;
             var shot=go.AddComponent<SlugProjectile>();shot.speed=projectileSpeed;shot.transformDistance=transformationDistance;shot.docHealingRadius=docHealingRadius;
             if(definition.id.StartsWith("Malvada_")){var health=GetComponent<PlayerHealth>();if(health)health.CorruptionCost();}
-            travelling[definition.id]=shot;shot.Launch(definition,direction,this);int ownedIndex=equipped[selected];shot.SetGolden(ownedIndex>=0&&ownedIndex<goldenOwned.Count&&goldenOwned[ownedIndex]);shot.HomingTarget=homingTarget?homingTarget:TargetUnderCrosshair();if(ArenaSession.Current)ArenaSession.Current.SubmitShot(definition,muzzle.position,direction,shot);var abilities=GetComponent<PlayerAbilities>();if(abilities)abilities.OnSlugLaunched(definition.id);return shot;
+            travelling[OwnedKey(equipped[selected])]=shot;shot.Launch(definition,direction,this);int ownedIndex=equipped[selected];shot.SetGolden(ownedIndex>=0&&ownedIndex<goldenOwned.Count&&goldenOwned[ownedIndex]);shot.HomingTarget=homingTarget?homingTarget:TargetUnderCrosshair();if(ArenaSession.Current)ArenaSession.Current.SubmitShot(definition,muzzle.position,direction,shot);var abilities=GetComponent<PlayerAbilities>();if(abilities)abilities.OnSlugLaunched(definition.id);return shot;
         }
         public void Save()
         {
@@ -173,16 +184,16 @@ namespace Nexoterra.World
             center=new GUIStyle(small){alignment=TextAnchor.MiddleCenter,wordWrap=true};
         }
         bool IsGoldenOwned(int index)=>index>=0&&index<goldenOwned.Count&&goldenOwned[index];
-        void Slot(Rect r,SlugDefinition definition,bool active,string badge,string name,bool golden=false)
+        void Slot(Rect r,SlugDefinition definition,bool active,string badge,string name,bool golden=false,int ownedIndex=-1)
         {
-            bool busy=definition!=null&&IsBusy(definition.id);int.TryParse(badge,out int number);
+            bool busy=definition!=null&&IsOwnedBusy(ownedIndex);int.TryParse(badge,out int number);
             var w=Mathf.Min(r.width,(r.height-20)*.62f);var canister=new Rect(r.center.x-w/2,r.y,w,r.height);
             NexoUi.SlugCanister(canister,definition,active,number,busy?.45f:1,name,golden);
-            if(busy)DrawReturnRing(r,definition.id);
+            if(busy)DrawReturnRing(r,ownedIndex);
         }
-        void DrawReturnRing(Rect r,string species)
+        void DrawReturnRing(Rect r,int ownedIndex)
         {
-            var slug=Travelling(species);float radius=Mathf.Min(r.width-16,r.height-45)*.5f+1;
+            var slug=TravellingOwned(ownedIndex);float radius=Mathf.Min(r.width-16,r.height-45)*.5f+1;
             Vector2 centerPoint=new Vector2(r.center.x,r.y+12+(r.height-45)*.5f);
             float progress=slug?(slug.IsReturning?slug.ReturnProgress:.18f):1;
             float rotation=slug&&!slug.IsReturning?Time.unscaledTime*120:-90;
@@ -211,13 +222,13 @@ namespace Nexoterra.World
             {
                 int index=equipped[i];var def=index>=0&&index<owned.Count?catalog.Find(owned[index]):null;
                 var r=new Rect(inner.x+4+i*70,inner.y+4,64,inner.height-8);
-                bool active=i==selected;bool busy=def!=null&&IsBusy(def.id);
+                bool active=i==selected;bool busy=def!=null&&IsOwnedBusy(index);
                 NexoUi.SlugCanister(r,def,active,i+1,busy?.4f:1,null,IsGoldenOwned(index));
-                if(busy)DrawReturnRing(r,def.id);
+                if(busy)DrawReturnRing(r,index);
                 if((MobileTouchControls.IsEnabled||Cursor.lockState!=CursorLockMode.Locked)&&(MobileTouchControls.TryConsumeTap(r)||GUI.Button(r,GUIContent.none,GUIStyle.none)))selected=i;
             }
             // Charge gauge: full when the selected slug is loaded, fills during reload.
-            var definition=SelectedDefinition();var current=definition==null?null:Travelling(definition.id);
+            var definition=SelectedDefinition();var current=definition==null?null:TravellingOwned(equipped[selected]);
             var gauge=new Rect(inner.xMax-38,inner.y+4,34,inner.height-8);NexoHud.Fill(gauge,new Color(.01f,.02f,.03f));
             float charge=anim==null?1:anim.IsLoaded?1:anim.IsReloading?.5f+.5f*Mathf.PingPong(Time.time*2,1):0;
             int cells=10;for(int c=0;c<cells;c++){var cell=new Rect(gauge.x+5,gauge.yMax-5-(c+1)*(gauge.height-10)/cells,gauge.width-10,(gauge.height-10)/cells-2);NexoHud.Fill(cell,(c+.5f)/cells<=charge?new Color(.2f,.85f,1):new Color(.05f,.1f,.12f));}
@@ -279,7 +290,7 @@ namespace Nexoterra.World
             for(int k=0;k<visible.Count;k++)
             {
                 int i=visible[k];var d=catalog.Find(owned[i]);int slot=Array.IndexOf(equipped,i);var r=new Rect(k%5*112,k/5*144,104,132);
-                Slot(r,d,slot==selected&&slot>=0,slot>=0?(slot+1).ToString():"·",d?.displayName??"No disponible",IsGoldenOwned(i));
+                Slot(r,d,slot==selected&&slot>=0,slot>=0?(slot+1).ToString():"·",d?.displayName??"No disponible",IsGoldenOwned(i),i);
                 if(r.Contains(Event.current.mousePosition))previewIndex=i;
                 var e=Event.current;
                 if(d!=null&&MobileTouchControls.TryConsumeTap(r)){previewIndex=i;if(slot>=0)selected=slot;else Equip(i,selected);}
@@ -362,7 +373,7 @@ namespace Nexoterra.World
             for(int s=0;s<6;s++)
             {
                 int index=equipped[s];var def=index>=0&&index<owned.Count?catalog.Find(owned[index]):null;var r=EquipSlot(s);
-                Slot(r,def,s==selected,(s+1).ToString(),def?.displayName??"Vacío",IsGoldenOwned(index));
+                Slot(r,def,s==selected,(s+1).ToString(),def?.displayName??"Vacío",IsGoldenOwned(index),index);
                 if(padOnBar&&s==padIndex)PadCursor(r);
                 if(MobileTouchControls.TryConsumeTap(r)){selected=s;if(index>=0)previewIndex=index;}
                 if(dragging&&r.Contains(e.mousePosition))NexoHud.Brackets(new Rect(r.x-3,r.y-3,r.width+6,r.height+6),NexoHud.Orange,14,3);

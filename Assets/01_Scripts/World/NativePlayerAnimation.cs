@@ -24,7 +24,7 @@ namespace Nexoterra.World
   // Each species keeps its own loaded state, so switching slots never forces a new reload.
   // The blaster holds ONE load: once loaded (with any slug) it stays loaded until fired, whatever slot you switch to.
   bool gunLoaded;string reloadingSpecies,lastSelected;
-  public bool IsLoaded {get{var inventory=GetComponent<SlugInventory>();var selected=inventory?inventory.SelectedDefinition():null;return gunLoaded&&selected!=null&&!inventory.IsBusy(selected.id);}}
+  public bool IsLoaded {get{var inventory=GetComponent<SlugInventory>();var selected=inventory?inventory.SelectedDefinition():null;return gunLoaded&&selected!=null&&!inventory.SelectedBusy;}}
   Vector3 weaponScale;Transform weaponSocket;
   NexoterraThirdPerson player;CharacterController motor;PlayerHealth health;PlayerAbilities abilities;
   bool wasAirborne;float landRemaining,airTime,jumpWeight;string jumpState;
@@ -34,7 +34,7 @@ namespace Nexoterra.World
   {
    if(IsReloading||IsLoaded)return;
    var inventory=GetComponent<SlugInventory>();var selected=inventory?inventory.SelectedDefinition():null;
-   if(selected==null||inventory.IsBusy(selected.id))return;
+   if(selected==null||inventory.SelectedBusy)return;
    reloadingSpecies=selected.id;reloadRemaining=Mathf.Max(.1f,duration);shootRemaining=0;
    // Manual and automatic reloads share this validated entry point, so the sound plays once
    // regardless of whether the player is standing, walking, or running.
@@ -44,7 +44,7 @@ namespace Nexoterra.World
   {
    if(!enabled||GameSession.Blocked||IsReloading||IsLoaded||!current)return false;
    var inventory=GetComponent<SlugInventory>();var slug=inventory?inventory.SelectedDefinition():null;
-   if(!inventory||inventory.IsOpen||slug==null||inventory.IsBusy(slug.id))return false;
+   if(!inventory||inventory.IsOpen||slug==null||inventory.SelectedBusy)return false;
    var emotes=GetComponent<PlayerEmotes>();if(emotes&&(emotes.IsDancing||emotes.IsOpen))return false;
    var controls=GetComponent<EnemyControlEffects>();
    if((health&&health.IsDead)||(controls&&!controls.CanShoot)||(abilities&&abilities.IsDodging))return false;
