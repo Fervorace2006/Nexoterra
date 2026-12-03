@@ -93,9 +93,10 @@ namespace Nexoterra.World
    AimWeight=Mathf.MoveTowards(AimWeight,aim?1:0,Time.deltaTime/.2f);
    if(dancing)AimWeight=0;
    if(roll||dead||knockdown!=null){AimWeight=0;shootRemaining=0;}
-   // Switching to a slot that is already loaded: short "ready" click instead of a reload.
+   // Slot change: a loaded slug stays loaded until it is fired; firing always requires a new reload.
    {var inv=GetComponent<SlugInventory>();var sel=inv?inv.SelectedDefinition():null;string id=sel!=null?sel.id:null;
-    if(id!=lastSelected){if(lastSelected!=null&&id!=null&&IsLoaded)NexoAudio.Play("slug_ready",.9f,.03f);lastSelected=id;}}
+    // Leaving a loaded (not yet fired) slug, or arriving at one, plays the slot-change click: the load is kept.
+    if(id!=lastSelected){if(lastSelected!=null&&id!=null&&(loadedSet.Contains(lastSelected)||IsLoaded))NexoAudio.Play("slug_ready",.9f,.03f);lastSelected=id;}}
    int layer=current.GetLayerIndex("AimUpperBody");
    if(layer>=0){bool overridePose=reloadRemaining>0||shootRemaining>0;current.SetLayerWeight(layer,Mathf.Max(AimWeight,overridePose?1:0));
     string upper=reloadRemaining>0?"ReloadUpper":shootRemaining>0?"ShootUpper":aim?"AimPose":null;

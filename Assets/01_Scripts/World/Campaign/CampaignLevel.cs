@@ -63,14 +63,7 @@ namespace Nexoterra.World
    if(!trapGuard)return;
    Vector3 p=new Vector3(72,0,4);if(Physics.Raycast(p+Vector3.up*2.5f,Vector3.down,out var hit,8f,SlugHop.WorldMask,QueryTriggerInteraction.Ignore))p.y=hit.point.y;
    trapGuard.transform.position=p+Vector3.up*.1f;
-   var root=new GameObject("Avanzada volcánica de Sir Black");root.transform.position=p;
-   var mat=OutpostMaterial(new Color(.12f,.16f,.18f));var trim=OutpostMaterial(new Color(.52f,.25f,.09f));
-   AddBlock(root.transform,"Muro posterior",new Vector3(0,2.2f,6),new Vector3(18,4.4f,1),mat);
-   AddBlock(root.transform,"Muro lateral oeste",new Vector3(-8.5f,2.2f,0),new Vector3(1,4.4f,12),mat);
-   AddBlock(root.transform,"Muro lateral este",new Vector3(8.5f,2.2f,0),new Vector3(1,4.4f,12),mat);
-   AddBlock(root.transform,"Torre baja",new Vector3(-8.5f,5.2f,5),new Vector3(3,1.6f,3),trim);
-   AddBlock(root.transform,"Torre baja",new Vector3(8.5f,5.2f,5),new Vector3(3,1.6f,3),trim);
-   AddBlock(root.transform,"Plataforma de vigilancia",new Vector3(0,4.4f,6),new Vector3(20,.55f,3),trim);
+   // The box outpost built here floated over the terrain; removed at the player's request (guard placement kept).
   }
   Material OutpostMaterial(Color color){var shader=Shader.Find("Universal Render Pipeline/Lit");if(!shader)shader=Shader.Find("Standard");var m=new Material(shader);m.color=color;outpostMaterials.Add(m);return m;}
   static void AddBlock(Transform parent,string name,Vector3 position,Vector3 scale,Material material){var go=GameObject.CreatePrimitive(PrimitiveType.Cube);go.name=name;go.transform.SetParent(parent,false);go.transform.localPosition=position;go.transform.localScale=scale;go.GetComponent<Renderer>().sharedMaterial=material;}
