@@ -9,6 +9,9 @@ namespace Nexoterra.World
         const string QualityPresetKey="Nexoterra.GraphicsPreset";
         const string FrameRateKey="Nexoterra.FrameRate";
         const string VSyncKey="Nexoterra.VSync";
+        const string AvatarFemaleKey="Nexoterra.AvatarFemale";
+        const string AvatarSelectionKey="Nexoterra.AvatarSelection";
+        const string WeaponSelectionKey="Nexoterra.WeaponSelection";
         const string MobileButtonScaleKey="Nexoterra.MobileButtonScale";
         const string MobileControlsOpacityKey="Nexoterra.MobileControlsOpacity";
         const string MobileLookSensitivityKey="Nexoterra.MobileLookSensitivity";
@@ -17,6 +20,33 @@ namespace Nexoterra.World
         static readonly string[] qualityNames={"Mobile","PC","High","Ultra"};
         static readonly int[] frameRates={30,60,90,120,0};
         static readonly string[] frameRateNames={"30","60","90","120","SIN LÍMITE"};
+        public static int AvatarSelection
+        {
+            get{int selected=PlayerPrefs.GetInt(AvatarSelectionKey,PlayerPrefs.GetInt(AvatarFemaleKey,0));return GameSession.CampaignCompleteSnapshot?Mathf.Clamp(selected,0,PlayableAvatarCatalog.Count-1):Mathf.Clamp(selected,0,1);}
+        }
+        public static bool AvatarFemale=>AvatarSelection==1;
+        public static int WeaponSelection=>Mathf.Clamp(PlayerPrefs.GetInt(WeaponSelectionKey,0),0,Mathf.Max(0,PlayableAvatarCatalog.WeaponCount-1));
+        public static void ApplyAvatar(NexoterraThirdPerson player,bool fallbackFemale=false)
+        {
+            if(!PlayerPrefs.HasKey(AvatarSelectionKey))PlayerPrefs.SetInt(AvatarSelectionKey,PlayerPrefs.GetInt(AvatarFemaleKey,fallbackFemale?1:0));
+            if(player)player.SetAvatarIndex(AvatarSelection);
+        }
+        public static void ApplySavedAvatar(NexoterraThirdPerson player)
+        {
+            if(player&&PlayerPrefs.HasKey(AvatarSelectionKey))player.SetAvatarIndex(AvatarSelection);
+        }
+        public static void SelectAvatar(int selection)
+        {
+            int count=GameSession.CampaignCompleteSnapshot?PlayableAvatarCatalog.Count:2;selection=Mathf.Clamp(selection,0,Mathf.Max(0,count-1));
+            PlayerPrefs.SetInt(AvatarSelectionKey,selection);PlayerPrefs.SetInt(AvatarFemaleKey,selection==1?1:0);
+            var player=UnityEngine.Object.FindAnyObjectByType<NexoterraThirdPerson>();
+            if(player)player.SetAvatarIndex(selection);PlayerPrefs.Save();
+        }
+        public static void SelectWeaponStyle(int selection)
+        {
+            selection=Mathf.Clamp(selection,0,Mathf.Max(0,PlayableAvatarCatalog.WeaponCount-1));PlayerPrefs.SetInt(WeaponSelectionKey,selection);
+            var animation=UnityEngine.Object.FindAnyObjectByType<NativePlayerAnimation>();if(animation)animation.SetWeaponStyle(selection);PlayerPrefs.Save();
+        }
         public static bool AutoReload
         {
             get=>Application.isMobilePlatform||PlayerPrefs.GetInt(AutoReloadKey,0)==1;
@@ -113,6 +143,8 @@ namespace Nexoterra.World
         // Graphics, sound and controller settings are separate pages navigable with mouse, keyboard or gamepad.
         static bool padPage;
         static int settingsTab;
+        static bool avatarCarouselOpen;
+        static int previewAvatarSelection,previewWeaponSelection;
         static void DrawAudio(Rect rect)
         {
             float y=rect.y;
@@ -143,14 +175,20 @@ namespace Nexoterra.World
         // Main-menu settings show the multiplayer name; the in-game pause page passes false.
         public static bool DrawSettingsPage(Rect rect,bool showMultiplayerName=true)
         {
-            if(padPage){if(NexoInput.DrawPage(rect)){padPage=false;NexoUi.ResetFocus();}return false;}
+            if(!showMultiplayerName&&avatarCarouselOpen){avatarCarouselOpen=false;AvatarCarouselPreview.Hide();NexoUi.ResetFocus();}
+            if(padPage){AvatarCarouselPreview.Hide();if(NexoInput.DrawPage(rect)){padPage=false;NexoUi.ResetFocus();}return false;}
+            if(avatarCarouselOpen&&showMultiplayerName){DrawAvatarCarousel(rect);return false;}
+            AvatarCarouselPreview.Hide();
             float y=rect.y;
             if(showMultiplayerName)
             {
                 NexoUi.Write(new Rect(rect.x,y,rect.width,18),"NOMBRE EN MULTIJUGADOR",12,NexoUi.Teal,TextAnchor.MiddleLeft,true);
                 string playerName=NexoHud.Field(new Rect(rect.x,y+23,rect.width,40),ArenaSession.PlayerName,16);
                 if(playerName!=ArenaSession.PlayerName)ArenaSession.PlayerName=playerName;
-                y+=76;
+                y+=72;
+                NexoUi.Section(new Rect(rect.x,y,rect.width,20),"AVATAR");y+=24;
+                if(NexoUi.Button(new Rect(rect.x,y,rect.width,42),"VER PERSONAJE Y CAMBIAR ASPECTO")){previewAvatarSelection=AvatarSelection;previewWeaponSelection=WeaponSelection;avatarCarouselOpen=true;NexoUi.ResetFocus();AvatarCarouselPreview.Show(previewAvatarSelection,previewWeaponSelection);}
+                NexoUi.Write(new Rect(rect.x,y+44,rect.width,18),PlayableAvatarCatalog.Names[Mathf.Clamp(AvatarSelection,0,PlayableAvatarCatalog.Names.Length-1)]+"  ·  "+PlayableAvatarCatalog.WeaponName(WeaponSelection),11,NexoUi.Muted,TextAnchor.MiddleCenter);y+=66;
             }
             string[] tabs=Application.isMobilePlatform?new[]{"GRÁFICOS","SONIDO","TÁCTIL"}:new[]{"GRÁFICOS","SONIDO"};
             settingsTab=Mathf.Clamp(settingsTab,0,tabs.Length-1);
@@ -163,6 +201,42 @@ namespace Nexoterra.World
             if(NexoUi.Button(new Rect(rect.x,rect.yMax-50,bw,50),"MANDO")){padPage=true;NexoUi.ResetFocus();}
             bool back=NexoHud.Button(new Rect(rect.x+bw+16,rect.yMax-50,bw,50),"VOLVER");
             return back||NexoUi.BackPressed;
+        }
+        static void DrawAvatarCarousel(Rect rect)
+        {
+            int avatarCount=GameSession.CampaignCompleteSnapshot?PlayableAvatarCatalog.Names.Length:2;
+            previewAvatarSelection=Mathf.Clamp(previewAvatarSelection,0,Mathf.Max(0,avatarCount-1));previewWeaponSelection=Mathf.Clamp(previewWeaponSelection,0,Mathf.Max(0,PlayableAvatarCatalog.WeaponCount-1));
+            AvatarCarouselPreview.Show(previewAvatarSelection,previewWeaponSelection);
+            NexoHud.Fill(rect,new Color(.01f,.027f,.036f,.98f));NexoHud.Brackets(new Rect(rect.x+3,rect.y+3,rect.width-6,rect.height-6),new Color(.95f,.58f,.18f),16,3);
+            NexoUi.Write(new Rect(rect.x+12,rect.y+6,rect.width-24,30),"PERSONAJE",19,NexoUi.Text,TextAnchor.MiddleCenter,true);
+            NexoUi.Write(new Rect(rect.x+12,rect.y+34,rect.width-24,20),"Arrastra para girar · mueve el stick derecho para rotarlo",11,NexoUi.Muted,TextAnchor.MiddleCenter);
+            float innerX=rect.x+28,innerWidth=rect.width-56,gap=14;float avatarWidth=(innerWidth-gap)*.66f;float weaponWidth=innerWidth-gap-avatarWidth;float viewY=rect.y+72,viewHeight=282;
+            var view=new Rect(innerX,viewY,avatarWidth,viewHeight);var weaponView=new Rect(view.xMax+gap,viewY,weaponWidth,viewHeight);
+            NexoUi.Write(new Rect(view.x,rect.y+54,view.width,18),"PERSONAJE",11,NexoUi.Teal,TextAnchor.MiddleCenter,true);NexoUi.Write(new Rect(weaponView.x,rect.y+54,weaponView.width,18),"BLÁSTER",11,NexoUi.Teal,TextAnchor.MiddleCenter,true);
+            NexoUi.Card(view,NexoUi.Teal,true);NexoUi.Card(weaponView,NexoUi.Teal,true);
+            var texture=AvatarCarouselPreview.Texture;if(texture)GUI.DrawTexture(new Rect(view.x+3,view.y+3,view.width-6,view.height-6),texture,ScaleMode.ScaleToFit,true);
+            var weaponTexture=AvatarCarouselPreview.WeaponTexture;if(weaponTexture)GUI.DrawTexture(new Rect(weaponView.x+3,weaponView.y+3,weaponView.width-6,weaponView.height-6),weaponTexture,ScaleMode.ScaleToFit,true);
+            HandlePreviewRotation(view,false);HandlePreviewRotation(weaponView,true);
+            string[] names=GameSession.CampaignCompleteSnapshot?PlayableAvatarCatalog.Names:new[]{"LANZADOR","COMANDO"};
+            float arrowY=view.yMax+6;float buttonWidth=42;
+            if(NexoUi.Button(new Rect(view.x,arrowY,buttonWidth,36),"<"))previewAvatarSelection=(previewAvatarSelection+avatarCount-1)%avatarCount;
+            NexoUi.Write(new Rect(view.x+buttonWidth+4,arrowY,view.width-(buttonWidth*2)-8,36),names[previewAvatarSelection]+"  "+(previewAvatarSelection+1)+" / "+avatarCount,13,NexoUi.Teal,TextAnchor.MiddleCenter,true);
+            if(NexoUi.Button(new Rect(view.xMax-buttonWidth,arrowY,buttonWidth,36),">"))previewAvatarSelection=(previewAvatarSelection+1)%avatarCount;
+            int weaponCount=Mathf.Max(1,PlayableAvatarCatalog.WeaponCount);float weaponButton=34;float weaponArrowY=weaponView.yMax+6;
+            if(NexoUi.Button(new Rect(weaponView.x,weaponArrowY,weaponButton,36),"<"))previewWeaponSelection=(previewWeaponSelection+weaponCount-1)%weaponCount;
+            NexoUi.Write(new Rect(weaponView.x+weaponButton+2,weaponArrowY,weaponView.width-(weaponButton*2)-4,36),PlayableAvatarCatalog.WeaponName(previewWeaponSelection),10,NexoUi.Text,TextAnchor.MiddleCenter,true);
+            if(NexoUi.Button(new Rect(weaponView.xMax-weaponButton,weaponArrowY,weaponButton,36),">"))previewWeaponSelection=(previewWeaponSelection+1)%weaponCount;
+            AvatarCarouselPreview.Show(previewAvatarSelection,previewWeaponSelection);
+            float actionY=rect.yMax-48;float half=(rect.width-20)/2;
+            if(NexoUi.Button(new Rect(rect.x,actionY,half,44),"ELEGIR",true)){SelectAvatar(previewAvatarSelection);SelectWeaponStyle(previewWeaponSelection);avatarCarouselOpen=false;AvatarCarouselPreview.Hide();NexoUi.ResetFocus();return;}
+            if(NexoUi.Button(new Rect(rect.x+half+20,actionY,half,44),"VOLVER")||NexoUi.BackPressed){avatarCarouselOpen=false;AvatarCarouselPreview.Hide();NexoUi.ResetFocus();return;}
+        }
+        static void HandlePreviewRotation(Rect view,bool weapon)
+        {
+            var e=Event.current;
+            if(e.type==EventType.MouseDown&&e.button==0&&view.Contains(e.mousePosition)){AvatarCarouselPreview.BeginDrag(weapon);e.Use();}
+            else if(e.type==EventType.MouseDrag&&AvatarCarouselPreview.IsDragging){AvatarCarouselPreview.RotateBy(e.delta.x*.65f);e.Use();}
+            else if(e.type==EventType.MouseUp&&AvatarCarouselPreview.IsDragging){AvatarCarouselPreview.EndDrag();e.Use();}
         }
     }
 }

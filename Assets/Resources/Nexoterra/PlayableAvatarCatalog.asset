@@ -1,0 +1,51 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 04c95a6b707b24a4081fccbac7f8dedc, type: 3}
+  m_Name: PlayableAvatarCatalog
+  m_EditorClassIdentifier: Assembly-CSharp::Nexoterra.World.PlayableAvatarCatalog
+  displayNames:
+  - LANZADOR
+  - COMANDO
+  - ENEMIGO I
+  - ENEMIGO II
+  - SECUAZ
+  - SIR BLACK
+  - SIR BLACK II
+  models:
+  - {fileID: 7831150942254844369, guid: 50e5c6b7d94d544479bb684ad5bbf7de, type: 3}
+  - {fileID: 852180730541028605, guid: 684030449d4d52242bc7793b7c18b61f, type: 3}
+  - {fileID: 7142434499375019497, guid: 2c302f7162748dd4896c8882b07e701b, type: 3}
+  - {fileID: 5579619507231992768, guid: 9d60af30f4bbf2243896abbbe534e5c6, type: 3}
+  - {fileID: 2094909733243249400, guid: 510d35e19c8def245817d4d9d07d23f0, type: 3}
+  - {fileID: 2338291489771971787, guid: 0f78204d084a6c64388cc5fb8824f7b2, type: 3}
+  - {fileID: 1972840090432134431, guid: 7c286912c4070e845bbc6b52493559fe, type: 3}
+  portraits:
+  - {fileID: 2800000, guid: a5914e0d501757e498399e4ed47964f2, type: 3}
+  - {fileID: 2800000, guid: 119bca8a98e0514428770f7a4d352eb4, type: 3}
+  - {fileID: 2800000, guid: d271259fb655313488ff52e11afe4b1e, type: 3}
+  - {fileID: 2800000, guid: 3c97ab8245007b94fb763cf5d9d12632, type: 3}
+  - {fileID: 2800000, guid: 9f30d7b0df38a2d4a9cce1bfab3798fd, type: 3}
+  - {fileID: 2800000, guid: 294b1c051e63e4c4396f96f9b7ee15bd, type: 3}
+  - {fileID: 2800000, guid: 69e071a86cf905f45a6133b29e9f164e, type: 3}
+  weaponDisplayNames:
+  - BLASTER NEXOTERRA
+  - BLASTER ENEMIGO
+  - BLASTER SIR BLACK
+  weaponModels:
+  - {fileID: 919132149155446097, guid: 7d31a4daff6607f4cb8d650388c928bb, type: 3}
+  - {fileID: 919132149155446097, guid: 1de839a74605c6143b7077f2ff7f9700, type: 3}
+  - {fileID: 919132149155446097, guid: 112402668f7d717428fcbcc9bd26af9e, type: 3}
+  weaponMaterials:
+  - {fileID: 2100000, guid: ff26c8f3bfb47e741b38e9e12bc27edd, type: 2}
+  - {fileID: 2100000, guid: e6c621a4f03438747a8cbfe0e6d7b5de, type: 2}
+  - {fileID: 2100000, guid: b202e137ed091074ba929173c402b9f0, type: 2}
+  previewController: {fileID: 9100000, guid: beb69273470f5b94386b4ffaa21c52a4, type: 2}

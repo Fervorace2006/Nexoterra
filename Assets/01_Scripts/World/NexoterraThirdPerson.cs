@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -9,6 +10,8 @@ namespace Nexoterra.World
         public Camera view;
         public Transform visuals;
         public GameObject male, female;
+        public int AvatarIndex{get;private set;}
+        public Animator CustomAvatarAnimator{get;private set;}
         public Transform muzzle;
         public LineRenderer tracer;
         public Vector3 spawn;
@@ -28,8 +31,31 @@ namespace Nexoterra.World
         float noticeUntil=6;
         int travelIndex;
         GUIStyle label,title;
+        GameObject customAvatar;Renderer[] maleRenderers,femaleRenderers;bool[] maleRendererDefaults,femaleRendererDefaults;Transform originalWeaponParent;Vector3 originalWeaponPosition,originalWeaponScale;Quaternion originalWeaponRotation;
 
-        void Awake(){if(!view)view=Camera.main;abilities=GetComponent<PlayerAbilities>();health=GetComponent<PlayerHealth>();animationDriver=GetComponent<PlayerAnimationDriver>();inventory=GetComponent<SlugInventory>();motor=GetComponent<CharacterController>();motor.minMoveDistance=0;spawn=transform.position;}
+        void Awake(){if(!view)view=Camera.main;abilities=GetComponent<PlayerAbilities>();health=GetComponent<PlayerHealth>();animationDriver=GetComponent<PlayerAnimationDriver>();inventory=GetComponent<SlugInventory>();motor=GetComponent<CharacterController>();motor.minMoveDistance=0;spawn=transform.position;CacheAvatarRenderers();GameplayOptions.ApplySavedAvatar(this);}
+        void CacheAvatarRenderers(){if(male){maleRenderers=male.GetComponentsInChildren<Renderer>(true);maleRendererDefaults=Array.ConvertAll(maleRenderers,r=>r.enabled);}if(female){femaleRenderers=female.GetComponentsInChildren<Renderer>(true);femaleRendererDefaults=Array.ConvertAll(femaleRenderers,r=>r.enabled);}}
+        public void SetAvatar(bool useFemale)=>SetAvatarIndex(useFemale?1:0);
+        public void SetAvatarIndex(int selection)
+        {
+            int count=GameSession.CampaignCompleteSnapshot?PlayableAvatarCatalog.Count:2;selection=Mathf.Clamp(selection,0,Mathf.Max(0,count-1));AvatarIndex=selection;CustomAvatarAnimator=null;
+            if(customAvatar){if(muzzle&&muzzle.parent&&muzzle.parent.IsChildOf(customAvatar.transform)&&originalWeaponParent){var gun=muzzle.parent;gun.SetParent(originalWeaponParent,false);gun.localPosition=originalWeaponPosition;gun.localRotation=originalWeaponRotation;gun.localScale=originalWeaponScale;}Destroy(customAvatar);customAvatar=null;}
+            RestoreRenderers(maleRenderers,maleRendererDefaults);RestoreRenderers(femaleRenderers,femaleRendererDefaults);
+            if(selection<2){if(male)male.SetActive(selection==0);if(female)female.SetActive(selection==1);return;}
+            if(muzzle&&muzzle.parent){var gun=muzzle.parent;originalWeaponParent=gun.parent;originalWeaponPosition=gun.localPosition;originalWeaponRotation=gun.localRotation;originalWeaponScale=gun.localScale;}
+            var prefab=PlayableAvatarCatalog.Model(selection);if(!prefab){AvatarIndex=0;if(male)male.SetActive(true);if(female)female.SetActive(false);return;}
+            if(male)male.SetActive(true);if(female)female.SetActive(false);
+            Transform parent=visuals?visuals:transform;customAvatar=Instantiate(prefab,parent);customAvatar.name="Avatar jugador · "+PlayableAvatarCatalog.Names[selection];customAvatar.transform.localPosition=Vector3.zero;customAvatar.transform.localRotation=Quaternion.identity;
+            foreach(var c in customAvatar.GetComponentsInChildren<Collider>(true))c.enabled=false;foreach(var body in customAvatar.GetComponentsInChildren<Rigidbody>(true)){body.isKinematic=true;body.detectCollisions=false;}
+            var renderers=customAvatar.GetComponentsInChildren<Renderer>(true);Bounds modelBounds=default;bool hasModelBounds=false;foreach(var r in renderers)if(r.enabled){if(!hasModelBounds){modelBounds=r.bounds;hasModelBounds=true;}else modelBounds.Encapsulate(r.bounds);}
+            Bounds reference=default;bool hasReference=false;if(maleRenderers!=null)foreach(var r in maleRenderers)if(r&&r.enabled){if(!hasReference){reference=r.bounds;hasReference=true;}else reference.Encapsulate(r.bounds);}
+            if(hasModelBounds&&modelBounds.size.y>.01f){float factor=Mathf.Clamp((hasReference?reference.size.y:1.75f)/modelBounds.size.y,.45f,2.5f);customAvatar.transform.localScale*=factor;var scaled=CombinedBounds(renderers);if(scaled.HasValue){var target=hasReference?reference.center:new Vector3(transform.position.x,transform.position.y+modelBounds.size.y*.5f,transform.position.z);customAvatar.transform.position+=target-scaled.Value.center;}}
+            Transform weapon=muzzle?muzzle.parent:null;
+            if(maleRenderers!=null)for(int i=0;i<maleRenderers.Length;i++)if(maleRenderers[i])maleRenderers[i].enabled=(maleRendererDefaults!=null&&i<maleRendererDefaults.Length&&maleRendererDefaults[i])&&weapon&&maleRenderers[i].transform.IsChildOf(weapon);
+            CustomAvatarAnimator=customAvatar.GetComponentInChildren<Animator>(true);if(CustomAvatarAnimator){var native=GetComponent<NativePlayerAnimation>();if(native&&native.playerController)CustomAvatarAnimator.runtimeAnimatorController=native.playerController;CustomAvatarAnimator.applyRootMotion=false;CustomAvatarAnimator.cullingMode=AnimatorCullingMode.AlwaysAnimate;}
+        }
+        static Bounds? CombinedBounds(Renderer[] renderers){Bounds bounds=default;bool found=false;if(renderers!=null)foreach(var r in renderers)if(r&&r.enabled){if(!found){bounds=r.bounds;found=true;}else bounds.Encapsulate(r.bounds);}return found?bounds:(Bounds?)null;}
+        static void RestoreRenderers(Renderer[] renderers,bool[] states){if(renderers==null||states==null)return;for(int i=0;i<Mathf.Min(renderers.Length,states.Length);i++)if(renderers[i])renderers[i].enabled=states[i];}
         void Update()
         {
             if(GameSession.Blocked)return;
@@ -45,7 +71,7 @@ namespace Nexoterra.World
             if(k!=null&&k.mKey.wasPressedThisFrame||NexoInput.Map)map=!map;
             if(map&&NexoInput.Cancel)map=false;
             if(inventoryOpen)map=false;
-            if(k!=null&&k.vKey.wasPressedThisFrame){bool chooseFemale=!female.activeSelf;female.SetActive(chooseFemale);male.SetActive(!chooseFemale);Notify(chooseFemale?"Personaje: Comando":"Personaje: Jugador");}
+            if(k!=null&&k.vKey.wasPressedThisFrame){int choice=AvatarIndex==1?0:1;GameplayOptions.SelectAvatar(choice);Notify(choice==1?"Personaje: Comando":"Personaje: Lanzador");}
             if(k!=null&&k.homeKey.wasPressedThisFrame||transform.position.y < -6)Teleport(spawn);
             if(!CampaignLevel.Current&&k!=null&&k.tKey.wasPressedThisFrame&&travelPoints.Length>0){travelIndex=(travelIndex+1)%travelPoints.Length;Teleport(travelPoints[travelIndex].position);Notify("Visita de prueba: "+travelPoints[travelIndex].name);}
             Vector2 touchLook=MobileTouchControls.IsEnabled?MobileTouchControls.LookDelta:Vector2.zero;

@@ -66,6 +66,10 @@ namespace Nexoterra.World
   public void NewGame(){pending=null;pendingEntrance=false;startNew=true;Time.timeScale=1;ReloadScene();}
   static void ReloadScene(){FrontEndMenu.Load(FrontEndMenu.WorldScene);}
   public static bool SavedGameExists=>File.Exists(Path.Combine(Application.persistentDataPath,"nexoterra-save-v2.json"));
+  public static bool CampaignCompleteSnapshot
+  {
+   get{if(Current&&Current.CampaignComplete)return true;foreach(var path in new[]{Path.Combine(Application.persistentDataPath,"nexoterra-save-v2.json"),Path.Combine(Application.persistentDataPath,"nexoterra-coop-save-v1.json")})try{if(File.Exists(path)&&ReadSave(path).campaignComplete)return true;}catch{}return false;}
+  }
   static bool[] CopyCompletedLevels(bool[] source){var copy=new bool[CampaignLevel.Scenes.Length];if(source!=null)Array.Copy(source,copy,Math.Min(source.Length,copy.Length));return copy;}
   static bool IsLevelCompleted(Data data,int index)=>data!=null&&index>=0&&index<CampaignLevel.Scenes.Length&&((data.campaignComplete&&(data.campaignRevision>=CampaignLevel.Revision||index<CampaignLevel.Scenes.Length-1))||data.completedLevels!=null&&index<data.completedLevels.Length&&data.completedLevels[index]);
   static void ApplyCampaignCompletion(Data data,bool[] levels){
@@ -133,7 +137,7 @@ namespace Nexoterra.World
    inventory.equipped=new[]{-1,-1,-1,-1,-1,-1};var used=new HashSet<int>();
    if(data.equipped!=null)for(int i=0;i<Mathf.Min(6,data.equipped.Length);i++)if(remap.TryGetValue(data.equipped[i],out int slot)&&used.Add(slot))inventory.equipped[i]=slot;
    inventory.selected=Mathf.Clamp(data.selected,0,5);player.food=Mathf.Max(0,data.food);player.adopted=inventory.Count;
-   player.Teleport(data.position);health.Restore(data.health);player.female.SetActive(data.female);player.male.SetActive(!data.female);
+    player.Teleport(data.position);health.Restore(data.health);GameplayOptions.ApplyAvatar(player,data.female);
    var boss=FindAnyObjectByType<BossEncounters>();if(boss)boss.Restore(data.boss);
    if(CampaignLevel.Current){CampaignLevel.Current.RestoreLoot(data.collectedLoot);if(data.campaignRevision==CampaignLevel.Revision)CampaignLevel.Current.RestoreDefeated(data.defeated);CampaignLevel.Current.RefreshReturnedVisual();}
   }

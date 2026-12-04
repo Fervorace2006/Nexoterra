@@ -207,6 +207,7 @@ namespace Nexoterra.World
    peer.shown0=hash;peer.velocity=Vector3.zero;
   }
   void CreateProxy(ulong id,Peer peer){
+   if(id==LocalClientId)return; // The local player already has a scene avatar.
    var root=new GameObject("Jugador "+id);root.transform.position=peer.position;root.transform.rotation=peer.rotation;
    peer.visualFemale=peer.female;var source=peer.female?player.female:player.male;
    var visual=Instantiate(source,root.transform);visual.SetActive(true);visual.transform.localPosition=source.transform.localPosition;visual.transform.localRotation=source.transform.localRotation;

@@ -25,11 +25,17 @@ namespace Nexoterra.World
   // The blaster holds ONE load: once loaded (with any slug) it stays loaded until fired, whatever slot you switch to.
   bool gunLoaded,restartReloadAfterRoll;string reloadingSpecies,lastSelected;
   public bool IsLoaded {get{var inventory=GetComponent<SlugInventory>();var selected=inventory?inventory.SelectedDefinition():null;return gunLoaded&&selected!=null&&!inventory.SelectedBusy;}}
-  Vector3 weaponScale;Transform weaponSocket;
+  Vector3 weaponScale;Transform weaponSocket,baseWeaponVisual;Renderer[] baseWeaponRenderers;bool[] baseWeaponRendererStates;GameObject selectedWeaponVisual;int appliedWeaponStyle=-1;
   NexoterraThirdPerson player;CharacterController motor;PlayerHealth health;PlayerAbilities abilities;
   bool wasAirborne;float landRemaining,airTime,jumpWeight;string jumpState;
   string state,upperState;Animator current;float reloadRemaining,shootRemaining;
-  void Awake(){if(!GetComponent<PlayerEmotes>())gameObject.AddComponent<PlayerEmotes>();player=GetComponent<NexoterraThirdPerson>();motor=GetComponent<CharacterController>();health=GetComponent<PlayerHealth>();abilities=GetComponent<PlayerAbilities>();if(!waterSensor)waterSensor=GetComponent<WaterAnimationSensor>();if(weapon)weaponScale=weapon.lossyScale;}
+  void Awake(){if(!GetComponent<PlayerEmotes>())gameObject.AddComponent<PlayerEmotes>();player=GetComponent<NexoterraThirdPerson>();motor=GetComponent<CharacterController>();health=GetComponent<PlayerHealth>();abilities=GetComponent<PlayerAbilities>();if(!waterSensor)waterSensor=GetComponent<WaterAnimationSensor>();if(weapon)weaponScale=weapon.lossyScale;CacheWeaponVisual();}
+  void CacheWeaponVisual()
+  {
+   if(!weapon)return;baseWeaponVisual=weapon.Find("Blast");if(!baseWeaponVisual){var filter=weapon.GetComponentInChildren<MeshFilter>(true);if(filter)baseWeaponVisual=filter.transform;}if(!baseWeaponVisual)return;
+   baseWeaponRenderers=baseWeaponVisual.GetComponentsInChildren<Renderer>(true);baseWeaponRendererStates=System.Array.ConvertAll(baseWeaponRenderers,r=>r&&r.enabled);
+  }
+  public void SetWeaponStyle(int style){appliedWeaponStyle=-1;ApplyWeaponStyle(style);}
   public void BeginReload(float duration)
   {
    if(IsReloading||IsLoaded)return;
@@ -54,7 +60,7 @@ namespace Nexoterra.World
   void Update()
   {
    if(!player||!player.male||!player.female)return;
-   var selected=player.female.activeSelf?female:male;if(!selected)return;
+   var selected=player.CustomAvatarAnimator?player.CustomAvatarAnimator:player.female.activeSelf?female:male;if(!selected)return;
    if(!selected.runtimeAnimatorController&&playerController){selected.runtimeAnimatorController=playerController;selected.Rebind();selected.Update(0);state=null;upperState=null;}
    if(!selected.runtimeAnimatorController)return;
    if(current!=selected){current=selected;state=null;upperState=null;jumpState=null;AttachWeapon();}
@@ -113,7 +119,25 @@ namespace Nexoterra.World
    if(next!=state){current.CrossFadeInFixedTime(next,next.StartsWith("Roll")?.05f:.18f,0);state=next;}
    current.speed=GameSession.Blocked||(effects&&effects.FreezeRemaining>0)?0:IsReloading?1:next=="Run"?Mathf.Clamp(speed/Mathf.Max(.1f,runReferenceSpeed),.35f,1.6f):next=="Walk"?Mathf.Clamp(speed/Mathf.Max(.1f,walkReferenceSpeed),.35f,1.6f):next.StartsWith("Roll")?(abilities.DodgeAxis>0?forwardRollClipDuration:rollClipDuration)/Mathf.Max(.1f,abilities.dodgeDuration):1;
   }
-  void LateUpdate(){PositionWeapon();GroundModel();}
+  void LateUpdate(){PositionWeapon();GroundModel();ApplyWeaponStyle(GameplayOptions.WeaponSelection);}
+  void ApplyWeaponStyle(int style)
+  {
+   if(appliedWeaponStyle==style||!weapon)return;if(!baseWeaponVisual||baseWeaponVisual.parent!=weapon)CacheWeaponVisual();if(!baseWeaponVisual)return;
+   var replacement=style>0?PlayableAvatarCatalog.WeaponModel(style):null;if(style>0&&!replacement)style=0;
+   if(selectedWeaponVisual){Destroy(selectedWeaponVisual);selectedWeaponVisual=null;}
+   if(baseWeaponRenderers!=null)for(int i=0;i<baseWeaponRenderers.Length;i++)if(baseWeaponRenderers[i])baseWeaponRenderers[i].enabled=style==0&&(baseWeaponRendererStates==null||i>=baseWeaponRendererStates.Length||baseWeaponRendererStates[i]);
+   if(style>0)
+   {
+    var prefab=replacement;if(prefab)
+    {
+     selectedWeaponVisual=Instantiate(prefab,baseWeaponVisual.parent);selectedWeaponVisual.name="Blaster cosmético · "+PlayableAvatarCatalog.WeaponName(style);selectedWeaponVisual.transform.localPosition=baseWeaponVisual.localPosition;selectedWeaponVisual.transform.localRotation=baseWeaponVisual.localRotation;selectedWeaponVisual.transform.localScale=baseWeaponVisual.localScale;
+     foreach(var behaviour in selectedWeaponVisual.GetComponentsInChildren<MonoBehaviour>(true))behaviour.enabled=false;foreach(var collider in selectedWeaponVisual.GetComponentsInChildren<Collider>(true))collider.enabled=false;
+     selectedWeaponVisual.transform.localPosition+=baseWeaponVisual.localRotation*Vector3.Scale(baseWeaponVisual.localScale,PlayableAvatarCatalog.GripCorrection(style));
+     PlayableAvatarCatalog.ApplyWeaponMaterial(selectedWeaponVisual,style);
+    }
+   }
+   appliedWeaponStyle=style;
+  }
   // The CharacterController hovers by its skin width and the imported models carry a lift,
   // so the soles floated ~20 cm. Measure each model once while standing idle and drop it onto the floor.
   readonly System.Collections.Generic.HashSet<Animator> grounded=new System.Collections.Generic.HashSet<Animator>();
@@ -133,15 +157,13 @@ namespace Nexoterra.World
    if(sole<float.MaxValue&&Mathf.Abs(lift)>.01f&&Mathf.Abs(lift)<.5f)current.transform.position-=Vector3.up*(lift-.01f);
   }
   void PositionWeapon(){
-   if((maleMuzzle && femaleMuzzle)||!weapon||!current||!player||!player.visuals)return;
+   if((current==male||current==female)&&maleMuzzle&&femaleMuzzle||!weapon||!current||!player||!player.visuals)return;
    var hand=current.GetBoneTransform(HumanBodyBones.RightHand);if(!hand)return;
    if(!weaponSocket||weaponSocket.parent!=hand)AttachWeapon();
   }
 
-  // Center of the inclined black handle in the normalized 0.34 m blaster model.
-  static readonly Vector3 HandleCenter=new Vector3(0f,.13f,-.20f);
   void AttachWeapon(){
-   if(maleMuzzle && femaleMuzzle){
+   if(maleMuzzle && femaleMuzzle&&(current==male||current==female)){
     player.muzzle=current==female?femaleMuzzle:maleMuzzle;
     weapon=player.muzzle.parent;
     return;
@@ -150,19 +172,12 @@ namespace Nexoterra.World
    var hand=current.GetBoneTransform(HumanBodyBones.RightHand);if(!hand)return;
    weaponSocket=hand.Find("BlasterSocket");
    if(!weaponSocket){var socket=new GameObject("BlasterSocket");weaponSocket=socket.transform;weaponSocket.SetParent(hand,false);}
-   var knuckle=current.GetBoneTransform(HumanBodyBones.RightMiddleProximal);
-   var finger=current.GetBoneTransform(HumanBodyBones.RightMiddleIntermediate);
-   // A curled middle finger and its knuckle straddle the grip. Cache the
-   // contact in hand space so the weapon stays rigid through clip transitions.
-   Vector3 palm=knuckle?Vector3.Lerp(hand.position,knuckle.position,.85f):hand.position;
-   if(knuckle&&finger)palm=(palm+finger.position)*.5f;
-   weaponSocket.localPosition=hand.InverseTransformPoint(palm);
-   weaponSocket.localRotation=current==female?femaleGripRotation:maleGripRotation;
+   PlayableAvatarCatalog.PlaceWeaponSocket(weaponSocket,current,current==female);
    weaponSocket.localScale=Vector3.one;
    weapon.SetParent(weaponSocket,false);weapon.localPosition=Vector3.zero;weapon.localRotation=Quaternion.identity;
    Vector3 scale=weaponSocket.lossyScale;
-   weapon.localScale=new Vector3(weaponScale.x/Mathf.Max(.001f,scale.x),weaponScale.y/Mathf.Max(.001f,scale.y),weaponScale.z/Mathf.Max(.001f,scale.z));
-   weapon.localPosition=-Vector3.Scale(HandleCenter,weapon.localScale);
+   weapon.localScale=new Vector3(weaponScale.x/(Mathf.Abs(scale.x)>.001f?scale.x:1f),weaponScale.y/(Mathf.Abs(scale.y)>.001f?scale.y:1f),weaponScale.z/(Mathf.Abs(scale.z)>.001f?scale.z:1f));
+
   }
  }
 }
