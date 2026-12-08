@@ -189,8 +189,19 @@ namespace Nexoterra.World
      var effect=string.IsNullOrEmpty(packet.species)?null:inventory.catalog.Find(packet.species);if(peer.proxy&&effect!=null&&packet.transformed){var controls=peer.proxy.GetComponent<EnemyControlEffects>();if(SlugCatalog.BaseSpecies(effect.id)!="Elemental_Tierra")controls.CancelStone();controls.Apply(effect.id,packet.direction);if(effect.Combat.burnDuration>0){var fire=ImportedSlugVfx.BurningCharacter(peer.proxy.transform);if(fire)Destroy(fire,effect.Combat.burnDuration);}}
     }
     if(packet.id==network.LocalClientId){
-     var def=string.IsNullOrEmpty(packet.species)?null:inventory.catalog.Find(packet.species);if(def!=null)health.ReceiveSlug(def,packet.transformed,packet.direction,packet.golden);
+     var def=string.IsNullOrEmpty(packet.species)?null:inventory.catalog.Find(packet.species);
+     bool receivedIce=!IsServer&&def!=null&&SlugCatalog.BaseSpecies(def.id)=="ice";
+     if(def!=null&&!receivedIce)health.ReceiveSlug(def,packet.transformed,packet.direction,packet.golden);
      health.ApplyArenaHealth(packet.health);
+     if(receivedIce&&packet.health>0){
+      // The host already validated the hit and applied PvP damage.
+      var controls=player.GetComponent<EnemyControlEffects>();
+      if(controls)controls.CancelStone();
+      if(packet.transformed){
+       if(!controls)controls=player.gameObject.AddComponent<EnemyControlEffects>();
+       controls.Apply(def.id,packet.direction);
+      }
+     }
     }return;
    }
    if(packet.kind=="respawn"){
